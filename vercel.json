@@ -6,11 +6,15 @@
     "hnd1"
   ],
   "functions": {
-    "api/[...path].js": {
+    "api/index.js": {
       "maxDuration": 60
     }
   },
   "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__studio_path=:path*"
+    },
     {
       "source": "/",
       "destination": "/index.html"
