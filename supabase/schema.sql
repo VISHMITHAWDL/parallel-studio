@@ -1,0 +1,16 @@
+begin;
+create schema if not exists studio;
+create table if not exists studio.projects(language text primary key check(language in ('en-si','en-ta','ta-si')));
+insert into studio.projects values ('en-si'),('en-ta'),('ta-si') on conflict do nothing;
+create table if not exists studio.datasets(id bigint generated always as identity primary key, language text not null references studio.projects, stage text not null check(stage in ('trial','agreement','evaluation')), sample_count int not null check(sample_count>0), unique(language,stage));
+create table if not exists studio.pairs(id bigint generated always as identity primary key,dataset_id bigint not null references studio.datasets on delete cascade, seq int not null, external_id text not null, source text not null,target text not null, batch text, category text, unique(dataset_id,seq));
+create table if not exists studio.attempts(id bigint generated always as identity primary key,dataset_id bigint not null references studio.datasets on delete cascade, decision text not null default 'pending', score double precision, calculated boolean not null default false, created_at timestamptz default now());
+create index if not exists studio_attempt_latest on studio.attempts(dataset_id,id desc);
+create table if not exists studio.samples(attempt_id bigint references studio.attempts on delete cascade,pair_id bigint references studio.pairs on delete cascade,seq int not null,primary key(attempt_id,pair_id),unique(attempt_id,seq));
+create table if not exists studio.annotations(id bigint generated always as identity primary key,attempt_id bigint references studio.attempts on delete cascade,pair_id bigint not null references studio.pairs on delete cascade,actor text not null,status text not null check(status in ('pass','annotated','flagged')),confidence int not null check(confidence between 1 and 100),errors jsonb not null, updated_at timestamptz default now());
+create unique index if not exists studio_annotation_assessment on studio.annotations(attempt_id,pair_id,actor) where attempt_id is not null;
+create unique index if not exists studio_annotation_evaluation on studio.annotations(pair_id,actor) where attempt_id is null;
+create table if not exists studio.history(id bigint generated always as identity primary key,pair_id bigint references studio.pairs on delete cascade,attempt_id bigint references studio.attempts on delete cascade,actor text not null,previous jsonb not null,created_at timestamptz default now());
+revoke all on schema studio from public,anon,authenticated;
+revoke all on all tables in schema studio from public,anon,authenticated;
+commit;
