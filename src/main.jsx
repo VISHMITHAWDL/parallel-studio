@@ -653,6 +653,12 @@ function Editor({ pair, draftKey, flag, save, initial }) {
       { side, start, end: start + text.length, text },
     ]);
   }
+  function clearSelection() {
+    window.getSelection()?.removeAllRanges();
+    S([]);
+    E("");
+  }
+
   function add() {
     const errors = [
       ...draft.errors,
@@ -661,12 +667,12 @@ function Editor({ pair, draftKey, flag, save, initial }) {
     try {
       validateAnnotation(pair, { status: "annotated", errors });
       D({ ...draft, errors });
-      S([]);
-      E("");
+      clearSelection();
     } catch (e) {
       E(e.message);
     }
   }
+
   async function submit(status) {
     B(true);
     E("");
@@ -786,9 +792,39 @@ function Editor({ pair, draftKey, flag, save, initial }) {
               {s.text}
             </p>
           ))}
-          <button disabled={!spans.length || busy} onClick={add}>
-            + Add error
-          </button>
+          <div
+            role="group"
+            aria-label="Selection actions"
+            style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
+          >
+            <button
+              type="button"
+              onClick={add}
+              disabled={!spans.length || busy}
+              style={{
+                flex: "1 0 auto",
+                width: "auto",
+                margin: 0,
+                paddingInline: 10,
+              }}
+            >
+              + Add error
+            </button>
+            <button
+              type="button"
+              onClick={clearSelection}
+              disabled={!spans.length || busy}
+              style={{
+                flex: "1 0 auto",
+                width: "auto",
+                margin: 0,
+                paddingInline: 10,
+              }}
+              title="Clear pending highlights from both sentences"
+            >
+              Clear selection
+            </button>
+          </div>
         </section>
         {err && (
           <p className="error" role="alert">
