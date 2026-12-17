@@ -543,6 +543,75 @@ function Work({ lang, stage, role }) {
     </>
   );
 }
+const sentenceLabels = { source: "Source Sentence", target: "Target Sentence" };
+
+function TranslationScore({ score, onChange, disabled }) {
+  const id = React.useId();
+  return (
+    <section className="panel" aria-labelledby={id + "-title"}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          flexWrap: "wrap",
+        }}
+      >
+        <h2 id={id + "-title"} style={{ margin: 0 }}>
+          Translation Score
+        </h2>
+        <output
+          htmlFor={id}
+          style={{
+            color: "#08685f",
+            background: "#e4f6f2",
+            borderRadius: 8,
+            padding: "3px 12px",
+            fontWeight: 700,
+            fontVariantNumeric: "tabular-nums",
+          }}
+        >
+          {score} / 100
+        </output>
+      </div>
+      <p id={id + "-hint"} style={{ margin: "4px 0 6px", fontSize: 14 }}>
+        Rate the overall translation quality of this sentence pair.
+      </p>
+      <input
+        id={id}
+        type="range"
+        min="1"
+        max="100"
+        step="1"
+        value={score}
+        aria-labelledby={id + "-title"}
+        aria-describedby={id + "-hint"}
+        aria-valuetext={score + " out of 100"}
+        disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value))}
+        style={{
+          display: "block",
+          margin: 0,
+          height: 32,
+          cursor: disabled ? "wait" : "pointer",
+        }}
+      />
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          color: "#53667a",
+          fontSize: 13,
+        }}
+      >
+        <span>1 · Poor</span>
+        <span>100 · Excellent</span>
+      </div>
+    </section>
+  );
+}
+
 function Editor({ pair, draftKey, flag, save, initial }) {
   const key = "studio-draft:" + draftKey;
   const read = () => {
@@ -642,12 +711,13 @@ function Editor({ pair, draftKey, flag, save, initial }) {
     out.push(text.slice(pos));
     return out;
   }
+  // The existing API and saved drafts use "confidence" for the single pair-level score.
   return (
     <div className="editor">
       <div>
         {["source", "target"].map((side) => (
           <section className="panel sentence" key={side}>
-            <div className="eyebrow">{side}</div>
+            <div className="eyebrow">{sentenceLabels[side]}</div>
             <div
               ref={refs[side]}
               onMouseUp={() => select(side)}
@@ -658,9 +728,14 @@ function Editor({ pair, draftKey, flag, save, initial }) {
             </div>
           </section>
         ))}
+        <TranslationScore
+          score={draft.confidence}
+          disabled={busy}
+          onChange={(score) => D((prev) => ({ ...prev, confidence: score }))}
+        />
         <section className="panel">
-          <h2>
-            Recorded errors <small>{draft.errors.length}</small>
+          <h2 style={{ marginBottom: 0 }}>
+            Recorded Errors <small>({draft.errors.length})</small>
           </h2>
           {draft.errors.map((e, i) => (
             <div className="errorrow" key={i}>
@@ -671,6 +746,7 @@ function Editor({ pair, draftKey, flag, save, initial }) {
               <strong>{e.category}</strong>
               <span>{e.severity}</span>
               <button
+                disabled={busy}
                 onClick={() =>
                   D({
                     ...draft,
@@ -684,71 +760,68 @@ function Editor({ pair, draftKey, flag, save, initial }) {
           ))}
         </section>
       </div>
-      <section className="panel controls">
-        <h2>New error</h2>
-        <label>
-          Category
-          <select value={cat} onChange={(e) => C(e.target.value)}>
+      <div className="controls">
+        <section className="panel">
+          <h2 id="error-category-title">Select Error Category</h2>
+          <select
+            aria-labelledby="error-category-title"
+            value={cat}
+            disabled={busy}
+            onChange={(e) => C(e.target.value)}
+          >
             {categories.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
-        </label>
-        <p>
-          Severity{" "}
-          <strong className={"severity " + defaultSeverity(cat)}>
-            {defaultSeverity(cat)}
-          </strong>
-        </p>
-        {spans.map((s) => (
-          <p key={s.side}>
-            {s.side}: {s.text}
+          <p>
+            Severity{" "}
+            <strong className={"severity " + defaultSeverity(cat)}>
+              {defaultSeverity(cat)}
+            </strong>
           </p>
-        ))}
-        <button disabled={!spans.length || busy} onClick={add}>
-          + Add error
-        </button>
-        <label>
-          Confidence · {draft.confidence}%
-          <input
-            type="range"
-            min="1"
-            max="100"
-            value={draft.confidence}
-            onChange={(e) =>
-              D({ ...draft, confidence: Number(e.target.value) })
-            }
-          />
-        </label>
+          {spans.map((s) => (
+            <p key={s.side} style={{ overflowWrap: "anywhere" }}>
+              <strong>{sentenceLabels[s.side]}</strong>
+              <br />
+              {s.text}
+            </p>
+          ))}
+          <button disabled={!spans.length || busy} onClick={add}>
+            + Add error
+          </button>
+        </section>
         {err && (
           <p className="error" role="alert">
             {err}
           </p>
         )}
-        <button
-          className="primary"
-          disabled={busy || !draft.errors.length}
-          onClick={() => submit("annotated")}
-        >
-          {busy ? "Saving…" : "Submit & next →"}
-        </button>
-        <button
-          disabled={busy}
-          onClick={() =>
-            confirm("Discard this pair without errors?") && submit("pass")
-          }
-        >
-          Discard
-        </button>
-        {flag && (
-          <button disabled={busy} onClick={() => submit("flagged")}>
-            ⚑ Flag for adjudication
+        <div role="group" aria-label="Sentence pair actions">
+          <button
+            className="primary"
+            disabled={busy || !draft.errors.length}
+            onClick={() => submit("annotated")}
+          >
+            {busy ? "Saving…" : "Submit & next →"}
           </button>
-        )}
-      </section>
+          <button
+            disabled={busy}
+            onClick={() =>
+              confirm("Discard this pair without errors?") && submit("pass")
+            }
+          >
+            Discard
+          </button>
+          {flag && (
+            <button disabled={busy} onClick={() => submit("flagged")}>
+              ⚑ Flag for adjudication
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
+
 function Review({ lang }) {
   const q = useQuery({
     queryKey: [lang, "review"],
