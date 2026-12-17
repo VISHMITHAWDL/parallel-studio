@@ -59,6 +59,28 @@ app.get("/api/auth-config", () => ({
   url: process.env.SUPABASE_URL,
   key: process.env.SUPABASE_ANON_KEY,
 }));
+app.post("/api/admin/clear-all", async (r) => {
+  check(r, "admin");
+  if (r.body?.confirmation !== "CLEAR ALL")
+    fail("Type CLEAR ALL exactly to confirm.");
+
+  await sql.begin(async (q) => {
+    await q`set local lock_timeout = '5s'`;
+    // Serialize with uploads. The projects table holds only the language options.
+    await q`lock table studio.projects in exclusive mode`;
+    // Keep IDs increasing so older tabs and local drafts cannot target new pairs.
+    // RESTRICT makes an unexpected external dependency abort the whole reset.
+    await q`truncate table studio.datasets, studio.pairs, studio.attempts,
+            studio.samples, studio.annotations, studio.history
+            continue identity restrict`;
+    // Local installations may not have the Vercel upload extension.
+    const [uploads] =
+      await q`select to_regclass('studio.upload_chunks') is not null as installed`;
+    if (uploads.installed)
+      await q`truncate table studio.upload_chunks continue identity restrict`;
+  });
+  return { ok: true, cleared: "all-languages" };
+});
 const latest = async (q, d) =>
   (
     await q`select * from studio.attempts where dataset_id=${d} order by id desc limit 1`

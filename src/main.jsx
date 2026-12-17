@@ -173,6 +173,12 @@ function Shell({ role, logout }) {
   const lang = languages[p.lang] ? p.lang : "en-si";
   const page = p.page || "overview";
   const nav = useNavigate();
+  const [resetVersion, setResetVersion] = useState(0);
+  function refreshAfterClear() {
+    // Reset cached results for every language and discard previous upload form state.
+    qc.resetQueries();
+    setResetVersion((v) => v + 1);
+  }
   const links =
     role === "admin"
       ? ["overview", "admin"]
@@ -228,11 +234,14 @@ function Shell({ role, logout }) {
         ) : page === "overview" ? (
           <Overview lang={lang} links={links} />
         ) : page === "admin" ? (
-          <Admin lang={lang} />
+          <Admin key={resetVersion} lang={lang} />
         ) : page === "review" ? (
           <Review key={lang} lang={lang} />
         ) : (
           <Work key={lang + page + role} lang={lang} stage={page} role={role} />
+        )}
+        {role === "admin" && links.includes(page) && (
+          <ClearAllData key={page + lang} onCleared={refreshAfterClear} />
         )}
       </main>
     </div>
@@ -294,6 +303,179 @@ function Progress({ data = [] }) {
     </section>
   );
 }
+function ClearAllData({ onCleared }) {
+  const dialog = useRef(null);
+  const pending = useRef(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const phrase = "CLEAR ALL";
+  const danger = {
+    background: "#ad2135",
+    color: "white",
+    borderColor: "#ad2135",
+    fontWeight: 600,
+  };
+
+  function open() {
+    setConfirmation("");
+    setDone(false);
+    setError("");
+    dialog.current.showModal();
+    dialog.current.querySelector("input").focus();
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (pending.current || confirmation !== phrase) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api("admin/clear-all", { confirmation });
+      if (!result?.ok || result.cleared !== "all-languages")
+        throw new Error("Unexpected response");
+      dialog.current?.close();
+      setDone(true);
+      onCleared();
+    } catch {
+      setError(
+        "Could not confirm the reset. Refresh the dashboard to check the data before trying again.",
+      );
+    } finally {
+      setConfirmation("");
+      setBusy(false);
+      pending.current = false;
+    }
+  }
+
+  return (
+    <section
+      className="panel"
+      aria-labelledby="reset-title"
+      style={{ borderColor: "#efc8cc", marginTop: 32 }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <h2 id="reset-title" style={{ margin: 0, textTransform: "none" }}>
+            Reset all language pairs
+          </h2>
+          <p style={{ margin: 0 }}>
+            Permanently delete all uploaded datasets and annotation work across
+            every language pair.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={open}
+          style={{ color: "#a51d32", borderColor: "#e4aab2", fontWeight: 600 }}
+        >
+          Clear all data
+        </button>
+      </div>
+      {done && (
+        <p role="status" style={{ color: "#08685f", marginBottom: 0 }}>
+          All research data cleared. You can upload new datasets for any
+          language pair.
+        </p>
+      )}
+      <dialog
+        ref={dialog}
+        aria-labelledby="confirm-title"
+        aria-describedby="reset-scope"
+        onCancel={(e) => {
+          if (pending.current) e.preventDefault();
+        }}
+        style={{
+          width: "min(500px, 92vw)",
+          border: 0,
+          borderRadius: 16,
+          padding: 26,
+          color: "#172334",
+          boxShadow: "0 16px 80px #14233345",
+          maxHeight: "90vh",
+          overflow: "auto",
+        }}
+      >
+        <form onSubmit={submit}>
+          <h2
+            id="confirm-title"
+            style={{ textTransform: "none", fontSize: 22 }}
+          >
+            Clear all research data?
+          </h2>
+          <p id="reset-scope">
+            This permanently deletes datasets, uploads, annotations, scores,
+            attempts, approvals, flags and history for{" "}
+            <strong>all three language pairs</strong> across Trial, IRA TASK and
+            Evaluation.
+          </p>
+          <p>
+            Database tables, language options and user accounts will remain.
+          </p>
+          <p className="danger">
+            <strong>This cannot be undone.</strong> Back up any data you need
+            first.
+          </p>
+          <label style={{ fontSize: 15 }}>
+            <span>
+              Type <strong>CLEAR ALL</strong> to confirm
+            </span>
+            <input
+              value={confirmation}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="off"
+              required
+              disabled={busy}
+              onChange={(e) => setConfirmation(e.target.value)}
+            />
+          </label>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              flexWrap: "wrap",
+              gap: 10,
+              marginTop: 22,
+            }}
+          >
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => dialog.current.close()}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={danger}
+              disabled={busy || confirmation !== phrase}
+            >
+              {busy ? "Clearing…" : "Clear all data"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </section>
+  );
+}
+
 function Admin({ lang }) {
   const q = useQuery({
     queryKey: [lang, "overview"],
