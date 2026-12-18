@@ -1,7 +1,16 @@
 import Icon from './ui/Icon.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Link, useParams, useNavigate, useLocation } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  Link,
+  useParams,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { createClient } from '@supabase/supabase-js';
 import { categories, colors, defaultSeverity, languages, validateAnnotation } from './domain.js';
@@ -9,12 +18,12 @@ import './style.css';
 const config = await fetch('/api/auth-config').then((r) => r.json());
 const auth = createClient(config.url, config.key);
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } } });
-async function api(path, body) {
-  const { data } = await auth.auth.getSession();
+async function api(path, body, accessToken) {
+  const token = accessToken ?? (await auth.auth.getSession()).data.session?.access_token;
   const r = await fetch('/api/' + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
-      Authorization: 'Bearer ' + (data.session?.access_token || ''),
+      Authorization: 'Bearer ' + (token || ''),
       'Content-Type': 'application/json',
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -30,35 +39,80 @@ async function api(path, body) {
   return d;
 }
 function App() {
-  const [role, R] = useState(null),
-    [ready, S] = useState(false),
-    [err, E] = useState(''),
-    [email, M] = useState(''),
-    [password, P] = useState('');
+  const location = useLocation();
+  const [role, setRole] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [err, setError] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    let live = true;
-    const update = () =>
-      api('session')
-        .then((x) => {
-          if (live) R(x.role);
+    let version = 0;
+    let userId = null;
+    // Supabase supplies INITIAL_SESSION as well as sign-in, refresh and sign-out.
+    // Use the event's token directly so only the latest session can set the role.
+    const { data } = auth.auth.onAuthStateChange((event, session) => {
+      const request = ++version;
+      const nextId = session?.user?.id ?? null;
+      if (!session || nextId !== userId) {
+        qc.clear();
+        userId = nextId;
+        setRole(null);
+        setEmail('');
+        setPassword('');
+        setError('');
+        setReady(!session);
+      }
+      if (!session) {
+        setBusy(false);
+        return;
+      }
+      api('session', undefined, session.access_token)
+        .then(({ role }) => {
+          if (request !== version) return;
+          setRole(role);
+          setError('');
         })
-        .catch(() => {
-          if (live) R(null);
+        .catch((error) => {
+          if (request !== version) return;
+          setRole(null);
+          setError(error.message);
         })
         .finally(() => {
-          if (live) S(true);
+          if (request !== version) return;
+          setReady(true);
+          setBusy(false);
         });
-    update();
-    const { data } = auth.auth.onAuthStateChange(() => {
-      setTimeout(update, 0);
     });
     return () => {
-      live = false;
+      ++version;
       data.subscription.unsubscribe();
     };
   }, []);
+
+  async function logout() {
+    try {
+      const { error } = await auth.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      window.alert('Sign out failed. ' + error.message);
+    }
+  }
+
   if (!ready) return <main>Loading…</main>;
-  if (!role)
+  if (!role) {
+    // Replace the previous account's route and edit parameters, keeping the language.
+    const lang = location.pathname.split('/')[1];
+    const home = '/' + (Object.hasOwn(languages, lang) ? lang : 'en-si') + '/overview';
+    if (
+      (location.pathname !== '/' && location.pathname !== home) ||
+      location.search ||
+      location.hash ||
+      location.state
+    ) {
+      return <Navigate replace to={home} />;
+    }
     return (
       <div className="login">
         <Brand />
@@ -66,65 +120,42 @@ function App() {
           className="panel"
           onSubmit={async (e) => {
             e.preventDefault();
-            E('');
-            const { error } = await auth.auth.signInWithPassword({ email, password });
-            if (error) E(error.message);
-            else
-              try {
-                R((await api('session')).role);
-              } catch (e) {
-                E(e.message);
-              }
+            if (busy) return;
+            setBusy(true);
+            setError('');
+            try {
+              const { error } = await auth.auth.signInWithPassword({ email, password });
+              if (error) throw error;
+            } catch (error) {
+              setError(error.message);
+              setBusy(false);
+            }
           }}
         >
           <h1>Welcome back</h1>
           <p>Sign in to your research account.</p>
           <label>
             Email
-            <input type="email" required value={email} onChange={(e) => M(e.target.value)} />
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <label>
             Password
-            <input type="password" required value={password} onChange={(e) => P(e.target.value)} />
+            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           {err && <p className="error">{err}</p>}
-          <button className="primary">
+          <button className="primary" disabled={busy}>
             Sign in <Icon name="ArrowRight" />
           </button>
         </form>
       </div>
     );
+  }
+  const shell = <Shell role={role} logout={logout} />;
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/:lang/:page"
-          element={
-            <Shell
-              role={role}
-              logout={async () => {
-                await auth.auth.signOut();
-                qc.clear();
-                R(null);
-              }}
-            />
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <Shell
-              role={role}
-              logout={async () => {
-                await auth.auth.signOut();
-                qc.clear();
-                R(null);
-              }}
-            />
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route path="/:lang/:page" element={shell} />
+      <Route path="*" element={shell} />
+    </Routes>
   );
 }
 const pageLabels = {
@@ -293,6 +324,8 @@ function Shell({ role, logout }) {
       localStorage.setItem('studio-compact', String(!compact));
     } catch {}
   }
+  // Old browser history or a bookmark can point to another role's workspace.
+  if (!links.includes(page)) return <Navigate replace to={'/' + lang + '/overview'} />;
   return (
     <div className={compact ? 'shell compact' : 'shell'}>
       <Sidebar {...{ lang, page, links, role, logout, compact, toggle }} />
@@ -319,9 +352,7 @@ function Shell({ role, logout }) {
             {notice}
           </div>
         )}
-        {!links.includes(page) ? (
-          <h2>Access denied</h2>
-        ) : page === 'overview' ? (
+        {page === 'overview' ? (
           <Overview lang={lang} links={links} />
         ) : page === 'admin' ? (
           <Admin key={resetVersion} lang={lang} />
@@ -339,9 +370,7 @@ function Shell({ role, logout }) {
         ) : (
           <Work key={lang + page + role} lang={lang} stage={page} role={role} />
         )}
-        {role === 'admin' && links.includes(page) && (
-          <ClearAllData key={page + lang} onCleared={refreshAfterClear} />
-        )}
+        {role === 'admin' && <ClearAllData key={page + lang} onCleared={refreshAfterClear} />}
       </main>
     </div>
   );
@@ -479,7 +508,11 @@ function ClearAllData({ onCleared }) {
   }
 
   return (
-    <section className="panel" aria-labelledby="reset-title" style={{ borderColor: '#efc8cc', marginTop: 32 }}>
+    <section
+      className="panel"
+      aria-labelledby="reset-title"
+      style={{ borderColor: '#efc8cc', marginTop: 32 }}
+    >
       <div
         style={{
           display: 'flex',
@@ -556,7 +589,9 @@ function ClearAllData({ onCleared }) {
               {error}
             </p>
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 22 }}>
+          <div
+            style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 22 }}
+          >
             <button type="button" disabled={busy} onClick={() => dialog.current.close()}>
               Cancel
             </button>
@@ -602,7 +637,9 @@ function Admin({ lang }) {
             }
             d.pairs.sort((a, b) => a.seq - b.seq);
             d.finalized = d.pairs.length > 0 && d.pairs.every((p) => p.status && p.status !== 'flagged');
-            const u = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+            const u = URL.createObjectURL(
+              new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }),
+            );
             const a = document.createElement('a');
             a.href = u;
             a.download = lang + '-evaluation.json';
@@ -702,7 +739,9 @@ function Import({ lang, stage, d, refresh }) {
           </button>
           <button
             disabled={busy}
-            onClick={() => confirm('Reset this assessment?') && run(() => api(lang + '/configure', { stage }))}
+            onClick={() =>
+              confirm('Reset this assessment?') && run(() => api(lang + '/configure', { stage }))
+            }
           >
             <Icon name="RotateCcw" size={15} />
             Reset {pageLabels[stage]}
@@ -825,7 +864,8 @@ function History({ lang, stage, role, page, edit }) {
           </div>
         </div>
         <p>
-          Change the category or score below. To replace a highlight, remove its error and select the text again.
+          Change the category or score below. To replace a highlight, remove its error and select the text
+          again.
         </p>
         {approved && (
           <p className="approval-note">
@@ -1147,7 +1187,9 @@ function Editor({ pair, draftKey, flag, save, initial, editing = false, cancel }
     const errors = [...draft.errors, { category: cat, severity: defaultSeverity(cat), spans }];
     try {
       validateAnnotation(pair, { status: 'annotated', errors });
-      D(editing && draft.status === 'pass' ? { ...draft, errors, status: 'annotated' } : { ...draft, errors });
+      D(
+        editing && draft.status === 'pass' ? { ...draft, errors, status: 'annotated' } : { ...draft, errors },
+      );
       clearSelection();
     } catch (e) {
       E(e.message);
@@ -1349,7 +1391,11 @@ function Editor({ pair, draftKey, flag, save, initial, editing = false, cancel }
 }
 
 function Review({ lang }) {
-  const q = useQuery({ queryKey: [lang, 'review'], queryFn: () => api(lang + '/review'), refetchInterval: 5000 });
+  const q = useQuery({
+    queryKey: [lang, 'review'],
+    queryFn: () => api(lang + '/review'),
+    refetchInterval: 5000,
+  });
   const [selected, S] = useState(null),
     [err, E] = useState('');
   async function decision(a, approve) {
@@ -1379,7 +1425,9 @@ function Review({ lang }) {
             <p>
               {annotatorLabels.one}: {a.one} · {annotatorLabels.two}: {a.two}
             </p>
-            <p>κ = {a.calculated ? (a.score === null ? 'Undefined' : Number(a.score).toFixed(3)) : 'Pending'}</p>
+            <p>
+              κ = {a.calculated ? (a.score === null ? 'Undefined' : Number(a.score).toFixed(3)) : 'Pending'}
+            </p>
             {i === 0 && (
               <>
                 <button
@@ -1389,7 +1437,10 @@ function Review({ lang }) {
                 >
                   Approve
                 </button>
-                <button disabled={!a.calculated || a.decision !== 'pending'} onClick={() => decision(a, false)}>
+                <button
+                  disabled={!a.calculated || a.decision !== 'pending'}
+                  onClick={() => decision(a, false)}
+                >
                   Require retraining
                 </button>
               </>
@@ -1427,6 +1478,8 @@ function Review({ lang }) {
 }
 createRoot(document.getElementById('root')).render(
   <QueryClientProvider client={qc}>
-    <App />
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
   </QueryClientProvider>,
 );
