@@ -1,40 +1,21 @@
-import React, { useState, useEffect, useRef } from "react";
-import { createRoot } from "react-dom/client";
-import {
-  BrowserRouter,
-  Routes,
-  Route,
-  Link,
-  useParams,
-  useNavigate,
-  useLocation,
-} from "react-router-dom";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
-import { createClient } from "@supabase/supabase-js";
-import {
-  categories,
-  colors,
-  defaultSeverity,
-  languages,
-  validateAnnotation,
-} from "./domain.js";
-import "./style.css";
-const config = await fetch("/api/auth-config").then((r) => r.json());
+import Icon from './ui/Icon.jsx';
+import React, { useState, useEffect, useRef } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Routes, Route, Link, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { createClient } from '@supabase/supabase-js';
+import { categories, colors, defaultSeverity, languages, validateAnnotation } from './domain.js';
+import './style.css';
+const config = await fetch('/api/auth-config').then((r) => r.json());
 const auth = createClient(config.url, config.key);
-const qc = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } },
-});
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } } });
 async function api(path, body) {
   const { data } = await auth.auth.getSession();
-  const r = await fetch("/api/" + path, {
-    method: body === undefined ? "GET" : "POST",
+  const r = await fetch('/api/' + path, {
+    method: body === undefined ? 'GET' : 'POST',
     headers: {
-      Authorization: "Bearer " + (data.session?.access_token || ""),
-      "Content-Type": "application/json",
+      Authorization: 'Bearer ' + (data.session?.access_token || ''),
+      'Content-Type': 'application/json',
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -43,21 +24,21 @@ async function api(path, body) {
   try {
     d = JSON.parse(raw);
   } catch {
-    throw Error("API " + r.status + " at " + path + ": " + raw.slice(0, 160));
+    throw Error('API ' + r.status + ' at ' + path + ': ' + raw.slice(0, 160));
   }
-  if (!r.ok) throw Error(d.error || d.message || "Request failed");
+  if (!r.ok) throw Error(d.error || d.message || 'Request failed');
   return d;
 }
 function App() {
   const [role, R] = useState(null),
     [ready, S] = useState(false),
-    [err, E] = useState(""),
-    [email, M] = useState(""),
-    [password, P] = useState("");
+    [err, E] = useState(''),
+    [email, M] = useState(''),
+    [password, P] = useState('');
   useEffect(() => {
     let live = true;
     const update = () =>
-      api("session")
+      api('session')
         .then((x) => {
           if (live) R(x.role);
         })
@@ -80,22 +61,17 @@ function App() {
   if (!role)
     return (
       <div className="login">
-        <div className="brand">
-          ◈ Parallel Studio <small>RESEARCH WORKSPACE</small>
-        </div>
+        <Brand />
         <form
           className="panel"
           onSubmit={async (e) => {
             e.preventDefault();
-            E("");
-            const { error } = await auth.auth.signInWithPassword({
-              email,
-              password,
-            });
+            E('');
+            const { error } = await auth.auth.signInWithPassword({ email, password });
             if (error) E(error.message);
             else
               try {
-                R((await api("session")).role);
+                R((await api('session')).role);
               } catch (e) {
                 E(e.message);
               }
@@ -105,24 +81,16 @@ function App() {
           <p>Sign in to your research account.</p>
           <label>
             Email
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => M(e.target.value)}
-            />
+            <input type="email" required value={email} onChange={(e) => M(e.target.value)} />
           </label>
           <label>
             Password
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => P(e.target.value)}
-            />
+            <input type="password" required value={password} onChange={(e) => P(e.target.value)} />
           </label>
           {err && <p className="error">{err}</p>}
-          <button className="primary">Sign in</button>
+          <button className="primary">
+            Sign in <Icon name="ArrowRight" />
+          </button>
         </form>
       </div>
     );
@@ -160,44 +128,140 @@ function App() {
   );
 }
 const pageLabels = {
-  overview: "Overview",
-  admin: "Dataset management",
-  review: "Adjudication",
-  trial: "Trial",
-  agreement: "IRA TASK",
-  evaluation: "Evaluation",
+  overview: 'Overview',
+  admin: 'Dataset management',
+  review: 'Adjudication',
+  trial: 'Trial',
+  agreement: 'IRA TASK',
+  evaluation: 'Evaluation',
 };
-const annotatorLabels = { one: "ANNOTATOR 01", two: "ANNOTATOR 02" };
+const annotatorLabels = { one: 'ANNOTATOR 01', two: 'ANNOTATOR 02' };
+
+const navIcons = {
+  overview: 'LayoutDashboard',
+  trial: 'FlaskConical',
+  agreement: 'UsersRound',
+  evaluation: 'ClipboardCheck',
+  admin: 'Database',
+  review: 'Scale',
+};
+const accountNames = {
+  ...annotatorLabels,
+  team: 'Evaluation team',
+  admin: 'Administrator',
+  adjudicator: 'Adjudicator',
+};
+const initials = { one: 'A1', two: 'A2', team: 'ET', admin: 'AD', adjudicator: 'AJ' };
+function Brand() {
+  return (
+    <div className="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M2 23 10 5Q11 3 13 3H20L12 21Q11 23 9 23Z" fill="#5eead4" />
+        <path d="M12 29 20 11Q21 9 23 9H30L22 27Q21 29 19 29Z" fill="#14b8a6" />
+      </svg>
+      <div>
+        Parallel Studio<small>Annotation Lab</small>
+      </div>
+    </div>
+  );
+}
+function Sidebar({ lang, page, links, role, logout, compact, toggle }) {
+  const [menu, setMenu] = useState(false);
+  const navigate = useNavigate();
+  const action = compact ? 'Expand sidebar' : 'Collapse sidebar';
+  return (
+    <aside>
+      <div className="sidebar-top">
+        <Brand />
+        <button type="button" className="rail-toggle" title={action} aria-label={action} onClick={toggle}>
+          <Icon name={compact ? 'PanelLeftOpen' : 'PanelLeftClose'} />
+        </button>
+        <button
+          type="button"
+          className="mobile-menu"
+          aria-label="Navigation menu"
+          aria-expanded={menu}
+          aria-controls="sidebar-body"
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name={menu ? 'X' : 'Menu'} size={22} />
+        </button>
+      </div>
+      <div id="sidebar-body" className={menu ? 'open' : ''}>
+        <label className="language-select">
+          <span className="side-caption">Language pair</span>
+          <span className="select-wrap" title={languages[lang]}>
+            <Icon name="Languages" />
+            <select
+              aria-label="Language pair"
+              value={lang}
+              onChange={(e) => {
+                navigate('/' + e.target.value + '/' + page);
+                setMenu(false);
+              }}
+            >
+              {Object.entries(languages).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <Icon name="ChevronDown" size={16} />
+          </span>
+        </label>
+        <nav aria-label="Workspace">
+          <div className="side-caption">Workspace</div>
+          {links.map((x) => (
+            <Link
+              key={x}
+              className={page === x ? 'active' : ''}
+              aria-current={page === x ? 'page' : undefined}
+              title={pageLabels[x]}
+              aria-label={pageLabels[x]}
+              onClick={() => setMenu(false)}
+              to={'/' + lang + '/' + x}
+            >
+              <Icon name={navIcons[x]} size={19} />
+              <span>{pageLabels[x]}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="account">
+          <div className="avatar" title={accountNames[role]} aria-hidden="true">
+            {initials[role]}
+          </div>
+          <span>{accountNames[role]}</span>
+          <button type="button" title="Sign out" aria-label="Sign out" onClick={logout}>
+            <Icon name="LogOut" />
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
 
 function Shell({ role, logout }) {
   const p = useParams();
-  const lang = languages[p.lang] ? p.lang : "en-si";
-  const page = p.page || "overview";
+  const lang = languages[p.lang] ? p.lang : 'en-si';
+  const page = p.page || 'overview';
   const nav = useNavigate();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  const isTask = ["trial", "agreement", "evaluation"].includes(page);
-  const edit = (isTask && params.get("edit")) || null;
+  const isTask = ['trial', 'agreement', 'evaluation'].includes(page);
+  const edit = (isTask && params.get('edit')) || null;
   const listPage =
-    isTask && params.has("completed")
-      ? Math.min(
-          999999,
-          Math.max(1, parseInt(params.get("completed"), 10) || 1),
-        )
+    isTask && params.has('completed')
+      ? Math.min(999999, Math.max(1, parseInt(params.get('completed'), 10) || 1))
       : null;
   const back =
     edit || listPage
-      ? "/" +
-        lang +
-        "/" +
-        page +
-        (edit && listPage ? "?completed=" + listPage : "")
-      : "/" + lang + "/overview";
-  const [notice, setNotice] = useState("");
+      ? '/' + lang + '/' + page + (edit && listPage ? '?completed=' + listPage : '')
+      : '/' + lang + '/overview';
+  const [notice, setNotice] = useState('');
   useEffect(() => {
-    setNotice(location.state?.notice || "");
+    setNotice(location.state?.notice || '');
     if (location.state?.notice) {
-      const timer = setTimeout(() => setNotice(""), 3500);
+      const timer = setTimeout(() => setNotice(''), 3500);
       return () => clearTimeout(timer);
     }
   }, [location.key]);
@@ -208,54 +272,47 @@ function Shell({ role, logout }) {
     setResetVersion((v) => v + 1);
   }
   const links =
-    role === "admin"
-      ? ["overview", "admin"]
-      : role === "adjudicator"
-        ? ["overview", "review"]
-        : role === "team"
-          ? ["overview", "evaluation"]
-          : ["overview", "trial", "agreement"];
+    role === 'admin'
+      ? ['overview', 'admin']
+      : role === 'adjudicator'
+        ? ['overview', 'review']
+        : role === 'team'
+          ? ['overview', 'evaluation']
+          : ['overview', 'trial', 'agreement'];
 
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem('studio-compact') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  function toggle() {
+    setCompact(!compact);
+    try {
+      localStorage.setItem('studio-compact', String(!compact));
+    } catch {}
+  }
   return (
-    <div className="shell">
-      <aside>
-        <div className="brand">
-          ◈ Parallel Studio<small>ANNOTATION LAB</small>
-        </div>
-        <label>
-          Language pair
-          <select
-            value={lang}
-            onChange={(e) => nav("/" + e.target.value + "/" + page)}
-          >
-            {Object.entries(languages).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-        <nav>
-          {links.map((x) => (
-            <Link
-              key={x}
-              className={page === x ? "active" : ""}
-              aria-current={page === x ? "page" : undefined}
-              to={"/" + lang + "/" + x}
-            >
-              {pageLabels[x]}
-            </Link>
-          ))}
-        </nav>
-        <div className="account">
-          <span>{annotatorLabels[role] ?? role}</span>
-          <button onClick={logout}>Sign out</button>
-        </div>
-      </aside>
+    <div className={compact ? 'shell compact' : 'shell'}>
+      <Sidebar {...{ lang, page, links, role, logout, compact, toggle }} />
       <main>
         <header>
-          <Link to={back}>← Back</Link>
-          <span>{languages[lang]}</span>
+          {page === 'overview' ? (
+            <div className="crumb">
+              <Icon name="LayoutDashboard" />
+              Overview
+            </div>
+          ) : (
+            <Link to={back}>
+              <Icon name="ArrowLeft" size={16} />
+              Back
+            </Link>
+          )}
+          <span>
+            <Icon name="Languages" size={17} />
+            {languages[lang]}
+          </span>
         </header>
         {notice && (
           <div className="save-notice" role="status">
@@ -264,11 +321,11 @@ function Shell({ role, logout }) {
         )}
         {!links.includes(page) ? (
           <h2>Access denied</h2>
-        ) : page === "overview" ? (
+        ) : page === 'overview' ? (
           <Overview lang={lang} links={links} />
-        ) : page === "admin" ? (
+        ) : page === 'admin' ? (
           <Admin key={resetVersion} lang={lang} />
-        ) : page === "review" ? (
+        ) : page === 'review' ? (
           <Review key={lang} lang={lang} />
         ) : edit || listPage ? (
           <History
@@ -282,7 +339,7 @@ function Shell({ role, logout }) {
         ) : (
           <Work key={lang + page + role} lang={lang} stage={page} role={role} />
         )}
-        {role === "admin" && links.includes(page) && (
+        {role === 'admin' && links.includes(page) && (
           <ClearAllData key={page + lang} onCleared={refreshAfterClear} />
         )}
       </main>
@@ -291,81 +348,113 @@ function Shell({ role, logout }) {
 }
 
 function Overview({ lang, links }) {
-  const q = useQuery({
-    queryKey: [lang, "overview"],
-    queryFn: () => api(lang + "/overview"),
-  });
+  const q = useQuery({ queryKey: [lang, 'overview'], queryFn: () => api(lang + '/overview') });
   return (
     <>
       <div className="eyebrow">WORKSPACE</div>
       <h1>Research overview</h1>
-      {links.includes("trial") ? (
+      {links.includes('trial') ? (
         <p>
-          First complete the{" "}
-          <Link to={"/" + lang + "/trial"}>{pageLabels.trial}</Link>, then move
-          to the{" "}
-          <Link to={"/" + lang + "/agreement"}>{pageLabels.agreement}</Link>.
+          First complete the <Link to={'/' + lang + '/trial'}>{pageLabels.trial}</Link>, then move to the{' '}
+          <Link to={'/' + lang + '/agreement'}>{pageLabels.agreement}</Link>.
         </p>
       ) : (
         <div className="grid">
           {links
-            .filter((x) => x !== "overview")
+            .filter((x) => x !== 'overview')
             .map((x) => (
-              <Link className="panel tile" key={x} to={"/" + lang + "/" + x}>
-                <h2>{x}</h2>
-                <p>Open workspace →</p>
+              <Link className="panel tile" key={x} to={'/' + lang + '/' + x}>
+                <h2>
+                  <Icon name={navIcons[x]} />
+                  {pageLabels[x]}
+                </h2>
+                <Icon name="ArrowRight" />
               </Link>
             ))}
         </div>
       )}
       {q.error && <p className="error">{q.error.message}</p>}
-      <Progress data={q.data?.progress} />
+      <Progress loading={q.isLoading} data={q.data?.progress} />
     </>
   );
 }
 
-function Progress({ data = [] }) {
+function percent(amount, total) {
+  if (!total || !amount) return '0%';
+  const n = (100 * amount) / total;
+  if (n < 0.1) return '<0.1%';
+  if (n > 99.9 && n < 100) return '>99.9%';
+  return Number(n.toFixed(1)) + '%';
+}
+const widthFor = (count, total) => (total ? Math.min(100, (100 * count) / total) : 0) + '%';
+const countLabel = (n) => Number(n).toLocaleString('en-US');
+
+function Progress({ data = [], loading = false }) {
+  const total = data.reduce((n, row) => n + Number(row.total), 0);
+  const finished = data.reduce((n, row) => n + Number(row.finished), 0);
   return (
-    <section className="panel">
-      <h2>Evaluation progress</h2>
-      {data.length === 0 && <p>No evaluation dataset yet.</p>}
-      {data.map((x) => (
-        <div key={x.batch} className="progressrow">
-          <strong>Dataset {x.batch}</strong>
-          <span>
-            {x.finished} finished · {x.flagged} flagged ·{" "}
-            {x.total - x.finished - x.flagged} remaining
-          </span>
-          <div className="track">
-            <i style={{ width: (100 * x.finished) / x.total + "%" }} />
-            <b style={{ width: (100 * x.flagged) / x.total + "%" }} />
+    <section className="panel progress-panel" aria-label="Evaluation progress" aria-busy={loading}>
+      <div className="progress-head">
+        <h2>
+          <Icon name="ChartNoAxesColumn" size={21} />
+          Evaluation progress
+        </h2>
+        {total > 0 && (
+          <div className="overall">
+            <strong>
+              {countLabel(finished)} / {countLabel(total)}
+            </strong>{' '}
+            finished
+            <span>{percent(finished, total)}</span>
           </div>
-        </div>
-      ))}
+        )}
+      </div>
+      {loading ? <p role="status">Loading progress…</p> : !data.length && <p>No evaluation dataset yet.</p>}
+      {data.map(({ batch, total, finished, flagged }) => {
+        const remaining = total - finished - flagged;
+        return (
+          <div className="progressrow" key={batch}>
+            <div className="progress-title">
+              <strong>Dataset {batch}</strong>
+              <span>{countLabel(total)} pairs</span>
+            </div>
+            <div className="track" aria-hidden="true">
+              <i style={{ width: widthFor(finished, total) }} />
+              <b style={{ width: widthFor(flagged, total) }} />
+            </div>
+            <div className="metrics">
+              {[
+                [finished, 'Finished'],
+                [flagged, 'Flagged'],
+                [remaining, 'Remaining'],
+              ].map(([value, label]) => (
+                <span key={label}>
+                  <i aria-hidden="true" />
+                  {label} <strong>{countLabel(value)}</strong> ({percent(value, total)})
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </section>
   );
 }
 function ClearAllData({ onCleared }) {
   const dialog = useRef(null);
   const pending = useRef(false);
-  const [confirmation, setConfirmation] = useState("");
+  const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const phrase = "CLEAR ALL";
-  const danger = {
-    background: "#ad2135",
-    color: "white",
-    borderColor: "#ad2135",
-    fontWeight: 600,
-  };
+  const phrase = 'CLEAR ALL';
 
   function open() {
-    setConfirmation("");
+    setConfirmation('');
     setDone(false);
-    setError("");
+    setError('');
     dialog.current.showModal();
-    dialog.current.querySelector("input").focus();
+    dialog.current.querySelector('input').focus();
   }
 
   async function submit(event) {
@@ -373,62 +462,49 @@ function ClearAllData({ onCleared }) {
     if (pending.current || confirmation !== phrase) return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setError('');
     try {
-      const result = await api("admin/clear-all", { confirmation });
-      if (!result?.ok || result.cleared !== "all-languages")
-        throw new Error("Unexpected response");
+      const result = await api('admin/clear-all', { confirmation });
+      if (!result?.ok || result.cleared !== 'all-languages') throw new Error('Unexpected response');
       dialog.current?.close();
       setDone(true);
       onCleared();
     } catch {
-      setError(
-        "Could not confirm the reset. Refresh the dashboard to check the data before trying again.",
-      );
+      setError('Could not confirm the reset. Refresh the dashboard to check the data before trying again.');
     } finally {
-      setConfirmation("");
+      setConfirmation('');
       setBusy(false);
       pending.current = false;
     }
   }
 
   return (
-    <section
-      className="panel"
-      aria-labelledby="reset-title"
-      style={{ borderColor: "#efc8cc", marginTop: 32 }}
-    >
+    <section className="panel" aria-labelledby="reset-title" style={{ borderColor: '#efc8cc', marginTop: 32 }}>
       <div
         style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
           gap: 16,
-          flexWrap: "wrap",
+          flexWrap: 'wrap',
         }}
       >
         <div>
-          <h2 id="reset-title" style={{ margin: 0, textTransform: "none" }}>
+          <h2 id="reset-title" style={{ margin: 0, textTransform: 'none' }}>
             Reset all language pairs
           </h2>
           <p style={{ margin: 0 }}>
-            Permanently delete all uploaded datasets and annotation work across
-            every language pair.
+            Permanently delete all uploaded datasets and annotation work across every language pair.
           </p>
         </div>
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={open}
-          style={{ color: "#a51d32", borderColor: "#e4aab2", fontWeight: 600 }}
-        >
+        <button type="button" aria-haspopup="dialog" onClick={open} className="danger">
+          <Icon name="Trash2" size={16} />
           Clear all data
         </button>
       </div>
       {done && (
-        <p role="status" style={{ color: "#08685f", marginBottom: 0 }}>
-          All research data cleared. You can upload new datasets for any
-          language pair.
+        <p role="status" style={{ color: '#08685f', marginBottom: 0 }}>
+          All research data cleared. You can upload new datasets for any language pair.
         </p>
       )}
       <dialog
@@ -439,35 +515,27 @@ function ClearAllData({ onCleared }) {
           if (pending.current) e.preventDefault();
         }}
         style={{
-          width: "min(500px, 92vw)",
+          width: 'min(500px, 92vw)',
           border: 0,
           borderRadius: 16,
           padding: 26,
-          color: "#172334",
-          boxShadow: "0 16px 80px #14233345",
-          maxHeight: "90vh",
-          overflow: "auto",
+          color: '#172334',
+          boxShadow: '0 16px 80px #14233345',
+          maxHeight: '90vh',
+          overflow: 'auto',
         }}
       >
         <form onSubmit={submit}>
-          <h2
-            id="confirm-title"
-            style={{ textTransform: "none", fontSize: 22 }}
-          >
+          <h2 id="confirm-title" style={{ textTransform: 'none', fontSize: 22 }}>
             Clear all research data?
           </h2>
           <p id="reset-scope">
-            This permanently deletes datasets, uploads, annotations, scores,
-            attempts, approvals, flags and history for{" "}
-            <strong>all three language pairs</strong> across Trial, IRA TASK and
-            Evaluation.
+            This permanently deletes datasets, uploads, annotations, scores, attempts, approvals, flags and
+            history for <strong>all three language pairs</strong> across Trial, IRA TASK and Evaluation.
           </p>
-          <p>
-            Database tables, language options and user accounts will remain.
-          </p>
+          <p>Database tables, language options and user accounts will remain.</p>
           <p className="danger">
-            <strong>This cannot be undone.</strong> Back up any data you need
-            first.
+            <strong>This cannot be undone.</strong> Back up any data you need first.
           </p>
           <label style={{ fontSize: 15 }}>
             <span>
@@ -488,28 +556,12 @@ function ClearAllData({ onCleared }) {
               {error}
             </p>
           )}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              flexWrap: "wrap",
-              gap: 10,
-              marginTop: 22,
-            }}
-          >
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => dialog.current.close()}
-            >
+          <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 22 }}>
+            <button type="button" disabled={busy} onClick={() => dialog.current.close()}>
               Cancel
             </button>
-            <button
-              type="submit"
-              style={danger}
-              disabled={busy || confirmation !== phrase}
-            >
-              {busy ? "Clearing…" : "Clear all data"}
+            <button type="submit" className="destructive" disabled={busy || confirmation !== phrase}>
+              {busy ? 'Clearing…' : 'Clear all data'}
             </button>
           </div>
         </form>
@@ -519,16 +571,13 @@ function ClearAllData({ onCleared }) {
 }
 
 function Admin({ lang }) {
-  const q = useQuery({
-    queryKey: [lang, "overview"],
-    queryFn: () => api(lang + "/overview"),
-  });
+  const q = useQuery({ queryKey: [lang, 'overview'], queryFn: () => api(lang + '/overview') });
   return (
     <>
       <h1>Dataset management</h1>
       <p>Import data and configure assessment sizes.</p>
       <div className="grid">
-        {["trial", "agreement", "evaluation"].map((s) => (
+        {['trial', 'agreement', 'evaluation'].map((s) => (
           <Import
             key={lang + s}
             lang={lang}
@@ -538,33 +587,25 @@ function Admin({ lang }) {
           />
         ))}
       </div>
-      <Progress data={q.data?.progress} />
+      <Progress loading={q.isLoading} data={q.data?.progress} />
       <button
         onClick={async () => {
           try {
             const d = { version: 8, language: lang, pairs: [], history: [] };
-            for (const kind of ["pairs", "history"]) {
-              let after = "0";
+            for (const kind of ['pairs', 'history']) {
+              let after = '0';
               do {
-                const page = await api(
-                  lang + "/export?kind=" + kind + "&after=" + after,
-                );
+                const page = await api(lang + '/export?kind=' + kind + '&after=' + after);
                 d[kind].push(...page.rows);
                 after = page.next;
               } while (after !== null);
             }
             d.pairs.sort((a, b) => a.seq - b.seq);
-            d.finalized =
-              d.pairs.length > 0 &&
-              d.pairs.every((p) => p.status && p.status !== "flagged");
-            const u = URL.createObjectURL(
-              new Blob([JSON.stringify(d, null, 2)], {
-                type: "application/json",
-              }),
-            );
-            const a = document.createElement("a");
+            d.finalized = d.pairs.length > 0 && d.pairs.every((p) => p.status && p.status !== 'flagged');
+            const u = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+            const a = document.createElement('a');
             a.href = u;
-            a.download = lang + "-evaluation.json";
+            a.download = lang + '-evaluation.json';
             a.click();
             URL.revokeObjectURL(u);
           } catch (e) {
@@ -572,6 +613,7 @@ function Admin({ lang }) {
           }
         }}
       >
+        <Icon name="Download" />
         Export evaluation JSON
       </button>
     </>
@@ -579,13 +621,13 @@ function Admin({ lang }) {
 }
 function Import({ lang, stage, d, refresh }) {
   const [file, F] = useState(null),
-    [count, C] = useState(""),
+    [count, C] = useState(''),
     [busy, B] = useState(false),
-    [msg, M] = useState("");
-  useEffect(() => C(String(d?.sample_count ?? "")), [d?.sample_count]);
+    [msg, M] = useState('');
+  useEffect(() => C(String(d?.sample_count ?? '')), [d?.sample_count]);
   async function run(fn) {
     B(true);
-    M("");
+    M('');
     try {
       await fn();
       await refresh();
@@ -599,93 +641,79 @@ function Import({ lang, stage, d, refresh }) {
     if (!file) return;
     const content = await new Promise((ok, no) => {
       const f = new FileReader();
-      f.onload = () => ok(f.result.split(",")[1]);
+      f.onload = () => ok(f.result.split(',')[1]);
       f.onerror = no;
       f.readAsDataURL(file);
     });
     let x;
     if (content.length <= 1000000) {
-      x = await api(lang + "/upload", { stage, content });
+      x = await api(lang + '/upload', { stage, content });
     } else {
       const uploadId = crypto.randomUUID(),
         chunkCount = Math.ceil(content.length / 1000000);
-      if (chunkCount > 40) throw Error("File exceeds 30 MB limit");
+      if (chunkCount > 40) throw Error('File exceeds 30 MB limit');
       for (let index = 0; index < chunkCount; index++) {
         M(`Uploading part ${index + 1} of ${chunkCount}…`);
-        await api(lang + "/upload-chunk", {
+        await api(lang + '/upload-chunk', {
           uploadId,
           index,
           content: content.slice(index * 1000000, (index + 1) * 1000000),
         });
       }
-      M("Importing dataset…");
-      x = await api(lang + "/upload", { stage, uploadId, chunkCount });
+      M('Importing dataset…');
+      x = await api(lang + '/upload', { stage, uploadId, chunkCount });
     }
-    M(
-      `Imported ${x.count} pairs. ${x.warnings.length ? "Skipped: " + x.warnings.join(", ") : ""}`,
-    );
+    M(`Imported ${x.count} pairs. ${x.warnings.length ? 'Skipped: ' + x.warnings.join(', ') : ''}`);
   }
   return (
-    <section className="panel">
-      <h2>{pageLabels[stage]}</h2>
-      <p>{d ? `${d.total} pairs imported` : "Not imported"}</p>
+    <section className="panel import">
+      <h2>
+        <Icon name={navIcons[stage]} />
+        {pageLabels[stage]}
+      </h2>
+      <p>{d ? `${d.total} pairs imported` : 'Not imported'}</p>
       {!d ? (
         <>
           <input
+            aria-label={pageLabels[stage] + ' dataset'}
             type="file"
-            accept={stage === "evaluation" ? ".zip" : ".csv"}
+            accept={stage === 'evaluation' ? '.zip' : '.csv'}
             onChange={(e) => F(e.target.files[0])}
           />
-          <button
-            className="primary"
-            disabled={!file || busy}
-            onClick={() => run(upload)}
-          >
+          <button className="primary" disabled={!file || busy} onClick={() => run(upload)}>
+            <Icon name="Upload" size={16} />
             Upload dataset
           </button>
         </>
-      ) : stage !== "evaluation" ? (
+      ) : stage !== 'evaluation' ? (
         <>
           <label>
             Assessment size
-            <input
-              type="number"
-              min="1"
-              max={d.total}
-              value={count}
-              onChange={(e) => C(e.target.value)}
-            />
+            <input type="number" min="1" max={d.total} value={count} onChange={(e) => C(e.target.value)} />
           </label>
           <button
             disabled={busy}
             onClick={() =>
-              confirm("Reset this assessment and change count?") &&
-              run(() =>
-                api(lang + "/configure", { stage, count: Number(count) }),
-              )
+              confirm('Reset this assessment and change count?') &&
+              run(() => api(lang + '/configure', { stage, count: Number(count) }))
             }
           >
             Save count
           </button>
           <button
             disabled={busy}
-            onClick={() =>
-              confirm("Reset this assessment?") &&
-              run(() => api(lang + "/configure", { stage }))
-            }
+            onClick={() => confirm('Reset this assessment?') && run(() => api(lang + '/configure', { stage }))}
           >
+            <Icon name="RotateCcw" size={15} />
             Reset {pageLabels[stage]}
           </button>
-          {stage === "agreement" && (
+          {stage === 'agreement' && (
             <button
               className="danger"
               disabled={busy}
               onClick={() =>
-                confirm(
-                  "Permanently clear all " +
-                    pageLabels.agreement +
-                    " attempts?",
-                ) && run(() => api(lang + "/configure", { stage, clear: true }))
+                confirm('Permanently clear all ' + pageLabels.agreement + ' attempts?') &&
+                run(() => api(lang + '/configure', { stage, clear: true }))
               }
             >
               Clear all attempts
@@ -697,23 +725,18 @@ function Import({ lang, stage, d, refresh }) {
     </section>
   );
 }
-const statusLabels = {
-  pass: "Discarded",
-  flagged: "Flagged",
-  annotated: "Annotated",
-};
+const statusLabels = { pass: 'Discarded', flagged: 'Flagged', annotated: 'Annotated' };
 
 function TaskActions({ previous, disabled }) {
   const navigate = useNavigate();
   return (
     <div className="task-actions">
-      <button
-        disabled={disabled || !previous}
-        onClick={() => navigate("?edit=" + previous)}
-      >
-        <span aria-hidden="true">← </span>Previous
+      <button disabled={disabled || !previous} onClick={() => navigate('?edit=' + previous)}>
+        <Icon name="ArrowLeft" size={16} />
+        Previous
       </button>
-      <button disabled={disabled} onClick={() => navigate("?completed=1")}>
+      <button disabled={disabled} onClick={() => navigate('?completed=1')}>
+        <Icon name="ListChecks" />
         See completed annotations
       </button>
     </div>
@@ -722,15 +745,13 @@ function TaskActions({ previous, disabled }) {
 
 function History({ lang, stage, role, page, edit }) {
   const navigate = useNavigate();
-  const base = "/" + lang + "/" + stage;
-  const returnPath = page ? base + "?completed=" + page : base;
-  const path = lang + "/" + stage;
-  const goEdit = (id) =>
-    navigate(returnPath + (page ? "&" : "?") + "edit=" + id);
+  const base = '/' + lang + '/' + stage;
+  const returnPath = page ? base + '?completed=' + page : base;
+  const path = lang + '/' + stage;
+  const goEdit = (id) => navigate(returnPath + (page ? '&' : '?') + 'edit=' + id);
   const query = useQuery({
-    queryKey: [lang, stage, "history", role, page, edit],
-    queryFn: () =>
-      api(path + "/completed?" + (edit ? "edit=" + edit : "page=" + page)),
+    queryKey: [lang, stage, 'history', role, page, edit],
+    queryFn: () => api(path + '/completed?' + (edit ? 'edit=' + edit : 'page=' + page)),
     refetchOnWindowFocus: !edit,
     refetchOnReconnect: !edit,
     gcTime: 0,
@@ -756,13 +777,13 @@ function History({ lang, stage, role, page, edit }) {
     if (
       approved &&
       !confirm(
-        "Saving a change will reopen IRA review and pause Evaluation until the adjudicator approves again. Continue?",
+        'Saving a change will reopen IRA review and pause Evaluation until the adjudicator approves again. Continue?',
       )
     )
       return;
     setBusy(true);
     try {
-      const result = await api(path + "/edit", {
+      const result = await api(path + '/edit', {
         id: pair.id,
         attempt,
         annotationId: pair.annotation_id,
@@ -770,16 +791,13 @@ function History({ lang, stage, role, page, edit }) {
         record,
         reopen: approved,
       });
-      qc.removeQueries({
-        queryKey: [lang, stage, "history"],
-        type: "inactive",
-      });
-      qc.invalidateQueries({ queryKey: [lang], refetchType: "none" });
+      qc.removeQueries({ queryKey: [lang, stage, 'history'], type: 'inactive' });
+      qc.invalidateQueries({ queryKey: [lang], refetchType: 'none' });
       const notice = result.reopened
-        ? "Changes saved. IRA TASK needs approval again."
+        ? 'Changes saved. IRA TASK needs approval again.'
         : result.unchanged
-          ? "No changes to save."
-          : "Changes saved.";
+          ? 'No changes to save.'
+          : 'Changes saved.';
       navigate(returnPath, { replace: true, state: { notice } });
     } finally {
       setBusy(false);
@@ -791,45 +809,35 @@ function History({ lang, stage, role, page, edit }) {
       <>
         <div className="eyebrow">
           {pageLabels[stage]} · Pair {pair.position}
-          {pair.batch && " · Dataset " + pair.batch}
+          {pair.batch && ' · Dataset ' + pair.batch}
         </div>
         <div className="task-heading">
           <h1>Edit annotation</h1>
           <div className="task-actions">
-            <button
-              disabled={busy || !previous}
-              onClick={() => goEdit(previous)}
-            >
-              <span aria-hidden="true">← </span>Previous
+            <button disabled={busy || !previous} onClick={() => goEdit(previous)}>
+              <Icon name="ArrowLeft" size={16} />
+              Previous
             </button>
-            <button
-              disabled={busy}
-              onClick={() => navigate(base + "?completed=" + (page || 1))}
-            >
+            <button disabled={busy} onClick={() => navigate(base + '?completed=' + (page || 1))}>
+              <Icon name="ListChecks" />
               See completed annotations
             </button>
           </div>
         </div>
         <p>
-          Change the category or score below. To replace a highlight, remove its
-          error and select the text again.
+          Change the category or score below. To replace a highlight, remove its error and select the text again.
         </p>
         {approved && (
           <p className="approval-note">
-            Changing this approved IRA TASK will require adjudicator approval
-            again.
+            Changing this approved IRA TASK will require adjudicator approval again.
           </p>
         )}
         <Editor
           key={pair.annotation_id}
           pair={pair}
           editing
-          flag={stage === "evaluation"}
-          initial={{
-            errors: pair.errors,
-            confidence: pair.confidence,
-            status: pair.status,
-          }}
+          flag={stage === 'evaluation'}
+          initial={{ errors: pair.errors, confidence: pair.confidence, status: pair.status }}
           save={save}
           cancel={() => navigate(returnPath, { replace: true })}
         />
@@ -839,45 +847,39 @@ function History({ lang, stage, role, page, edit }) {
   return (
     <>
       <div className="eyebrow">
-        {pageLabels[stage]} · {annotatorLabels[role] ?? "Evaluation team"}
+        {pageLabels[stage]} · {annotatorLabels[role] ?? 'Evaluation team'}
       </div>
       <div className="task-heading">
         <h1>Completed annotations</h1>
         <button onClick={() => navigate(base)}>Return to workspace</button>
       </div>
       <p>Most recently submitted first</p>
-      {!rows.length && (
-        <section className="panel">
-          No completed annotations on this page.
-        </section>
-      )}
+      {!rows.length && <section className="panel">No completed annotations on this page.</section>}
       {rows.map((item) => (
         <article key={item.annotation_id} className="panel saved-pair">
           <div className="task-heading">
             <div className="pair-meta">
               <strong>
                 Pair {item.position}
-                {item.batch && " · Dataset " + item.batch}
+                {item.batch && ' · Dataset ' + item.batch}
               </strong>
-              <span className={"outcome " + item.status}>
-                {statusLabels[item.status]}
-              </span>
+              <span className={'outcome ' + item.status}>{statusLabels[item.status]}</span>
               <span>
                 Translation score <strong>{item.confidence}/100</strong>
               </span>
             </div>
-            <button
-              className="primary"
-              onClick={() => goEdit(item.annotation_id)}
-            >
+            <button className="primary" onClick={() => goEdit(item.annotation_id)}>
+              <Icon name="PencilLine" size={16} />
               Edit
             </button>
           </div>
           <div className="pair-copy">
-            {["source", "target"].map((side) => (
+            {['source', 'target'].map((side) => (
               <div key={side}>
                 <div className="eyebrow">{sentenceLabels[side]}</div>
-                <div>{highlightedText(item[side], item.errors, side)}</div>
+                <div lang={lang.split('-')[side === 'source' ? 0 : 1]}>
+                  {highlightedText(item[side], item.errors, side)}
+                </div>
               </div>
             ))}
           </div>
@@ -885,12 +887,7 @@ function History({ lang, stage, role, page, edit }) {
             <div className="pair-meta saved-errors">
               {item.errors.map((error, i) => (
                 <span key={i}>
-                  <i
-                    className="dot"
-                    style={{
-                      background: colors[categories.indexOf(error.category)],
-                    }}
-                  />
+                  <i className="dot" style={{ background: colors[categories.indexOf(error.category)] }} />
                   {error.category} · {error.severity}
                 </span>
               ))}
@@ -899,17 +896,11 @@ function History({ lang, stage, role, page, edit }) {
         </article>
       ))}
       <div className="task-actions">
-        <button
-          disabled={page <= 1}
-          onClick={() => navigate("?completed=" + (page - 1))}
-        >
+        <button disabled={page <= 1} onClick={() => navigate('?completed=' + (page - 1))}>
           Newer
         </button>
         <span>Page {page}</span>
-        <button
-          disabled={!more}
-          onClick={() => navigate("?completed=" + (page + 1))}
-        >
+        <button disabled={!more} onClick={() => navigate('?completed=' + (page + 1))}>
           Older
         </button>
       </div>
@@ -922,10 +913,7 @@ function highlightedText(text, errors, side) {
     .flatMap((error) =>
       error.spans
         .filter((span) => span.side === side)
-        .map((span) => ({
-          ...span,
-          color: colors[categories.indexOf(error.category)],
-        })),
+        .map((span) => ({ ...span, color: colors[categories.indexOf(error.category)] })),
     )
     .sort((a, b) => a.start - b.start);
   const output = [];
@@ -944,17 +932,17 @@ function highlightedText(text, errors, side) {
 }
 
 function Work({ lang, stage, role }) {
-  const key = [lang, stage, "work", role];
+  const key = [lang, stage, 'work', role];
   const q = useQuery({
     queryKey: key,
-    queryFn: () => api(lang + "/" + stage + "/work"),
+    queryFn: () => api(lang + '/' + stage + '/work'),
     refetchInterval: (query) => {
       const work = query.state.data;
       return work?.locked || work?.pairs?.length === 0 ? 3000 : false;
     },
   });
   const d = q.data;
-  const assessment = stage === "trial" || stage === "agreement";
+  const assessment = stage === 'trial' || stage === 'agreement';
   // The button belongs to the last successful submission in this visit.
   // Returning to an already finished attempt needs no acknowledgement.
   const [submitting, setSubmitting] = useState(false);
@@ -991,22 +979,17 @@ function Work({ lang, stage, role }) {
     return (
       <>
         <div className="empty panel">
+          {!showButton && <Icon name="CircleCheck" size={36} />}
           {showButton ? (
             <button
               className="primary"
-              onClick={() =>
-                assessment
-                  ? setPendingFinish(null)
-                  : setEvaluationAcknowledged(true)
-              }
+              onClick={() => (assessment ? setPendingFinish(null) : setEvaluationAcknowledged(true))}
             >
               Complete
             </button>
           ) : (
-            <h2 role="status" style={{ textTransform: "none", margin: 0 }}>
-              {assessment
-                ? "You have completed the " + pageLabels[stage] + "."
-                : "You have completed."}
+            <h2 role="status" style={{ textTransform: 'none', margin: 0 }}>
+              {assessment ? 'You have completed the ' + pageLabels[stage] + '.' : 'You have completed.'}
             </h2>
           )}
         </div>
@@ -1020,11 +1003,7 @@ function Work({ lang, stage, role }) {
     setSubmitting(true);
     let result;
     try {
-      result = await api(lang + "/" + stage + "/save", {
-        id: pair.id,
-        attempt: d.attempt,
-        record,
-      });
+      result = await api(lang + '/' + stage + '/save', { id: pair.id, attempt: d.attempt, record });
     } finally {
       setSubmitting(false);
     }
@@ -1032,14 +1011,8 @@ function Work({ lang, stage, role }) {
       setPendingFinish(d.attempt);
     }
     qc.setQueryData(key, (old) => {
-      if (old?.attempt !== d.attempt || old?.pairs?.[0]?.id !== pair.id)
-        return old;
-      return {
-        ...old,
-        previous: result.annotationId,
-        done: old.done + 1,
-        pairs: old.pairs.slice(1),
-      };
+      if (old?.attempt !== d.attempt || old?.pairs?.[0]?.id !== pair.id) return old;
+      return { ...old, previous: result.annotationId, done: old.done + 1, pairs: old.pairs.slice(1) };
     });
     q.refetch();
   }
@@ -1051,57 +1024,50 @@ function Work({ lang, stage, role }) {
         <h1>Annotation workspace</h1>
         <TaskActions previous={d.previous} disabled={submitting} />
       </div>
-      <p>
-        {d.done} / {d.total} submitted{" "}
-        {pair.batch && ` · Dataset ${pair.batch} · ${pair.category}`}
-      </p>
-      <div className="track">
-        <i style={{ width: (100 * d.done) / d.total + "%" }} />
+      <div className="work-progress">
+        <div>
+          <span>
+            {d.done} / {d.total} submitted{pair.batch && ` · Dataset ${pair.batch} · ${pair.category}`}
+          </span>
+          <strong>{percent(d.done, d.total)}</strong>
+        </div>
+        <div className="track">
+          <i style={{ width: widthFor(d.done, d.total) }} />
+        </div>
       </div>
       <Editor
-        key={String(d.attempt) + ":" + pair.id}
+        key={String(d.attempt) + ':' + pair.id}
         pair={pair}
-        draftKey={[role, lang, stage, d.attempt, pair.id].join(":")}
-        flag={stage === "evaluation"}
+        draftKey={[role, lang, stage, d.attempt, pair.id].join(':')}
+        flag={stage === 'evaluation'}
         save={save}
       />
     </>
   );
 }
 
-const sentenceLabels = { source: "Source Sentence", target: "Target Sentence" };
+const sentenceLabels = { source: 'Source Sentence', target: 'Target Sentence' };
 
 function TranslationScore({ score, onChange, disabled }) {
   const id = React.useId();
   return (
-    <section className="panel" aria-labelledby={id + "-title"}>
+    <section className="panel score" aria-labelledby={id + '-title'}>
       <div
         style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
           gap: 8,
-          flexWrap: "wrap",
+          flexWrap: 'wrap',
         }}
       >
-        <h2 id={id + "-title"} style={{ margin: 0 }}>
+        <h2 id={id + '-title'} style={{ margin: 0 }}>
+          <Icon name="Gauge" />
           Translation Score
         </h2>
-        <output
-          htmlFor={id}
-          style={{
-            color: "#08685f",
-            background: "#e4f6f2",
-            borderRadius: 8,
-            padding: "3px 12px",
-            fontWeight: 700,
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          {score} / 100
-        </output>
+        <output htmlFor={id}>{score} / 100</output>
       </div>
-      <p id={id + "-hint"} style={{ margin: "4px 0 6px", fontSize: 14 }}>
+      <p id={id + '-hint'} style={{ margin: '4px 0 6px', fontSize: 14 }}>
         Rate the overall translation quality of this sentence pair.
       </p>
       <input
@@ -1111,26 +1077,14 @@ function TranslationScore({ score, onChange, disabled }) {
         max="100"
         step="1"
         value={score}
-        aria-labelledby={id + "-title"}
-        aria-describedby={id + "-hint"}
-        aria-valuetext={score + " out of 100"}
+        aria-labelledby={id + '-title'}
+        aria-describedby={id + '-hint'}
+        aria-valuetext={score + ' out of 100'}
         disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        style={{
-          display: "block",
-          margin: 0,
-          height: 32,
-          cursor: disabled ? "wait" : "pointer",
-        }}
+        style={{ '--score': widthFor(score - 1, 99) }}
       />
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          color: "#53667a",
-          fontSize: 13,
-        }}
-      >
+      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#53667a', fontSize: 13 }}>
         <span>1 · Poor</span>
         <span>100 · Excellent</span>
       </div>
@@ -1138,16 +1092,9 @@ function TranslationScore({ score, onChange, disabled }) {
   );
 }
 
-function Editor({
-  pair,
-  draftKey,
-  flag,
-  save,
-  initial,
-  editing = false,
-  cancel,
-}) {
-  const key = "studio-draft:" + draftKey;
+function Editor({ pair, draftKey, flag, save, initial, editing = false, cancel }) {
+  const { lang = 'en-si' } = useParams();
+  const key = 'studio-draft:' + draftKey;
   function read() {
     if (editing) return initial;
     const fallback = initial || { errors: [], confidence: 100 };
@@ -1161,19 +1108,17 @@ function Editor({
   const [cat, C] = useState(categories[0]);
   const [spans, S] = useState([]);
   const [busy, B] = useState(false);
-  const [err, E] = useState("");
+  const [err, E] = useState('');
   const refs = { source: useRef(null), target: useRef(null) };
   useEffect(() => {
     if (!editing) localStorage.setItem(key, JSON.stringify(draft));
   }, [draft, key, editing]);
   function changeCategory(index, category) {
     const errors = draft.errors.map((item, i) =>
-      i === index
-        ? { ...item, category, severity: defaultSeverity(category) }
-        : item,
+      i === index ? { ...item, category, severity: defaultSeverity(category) } : item,
     );
     D({ ...draft, errors });
-    E("");
+    E('');
   }
   function select(side) {
     const sel = window.getSelection();
@@ -1190,29 +1135,19 @@ function Editor({
     before.setEnd(range.startContainer, range.startOffset);
     const start = before.toString().length,
       text = range.toString();
-    S((old) => [
-      ...old.filter((x) => x.side !== side),
-      { side, start, end: start + text.length, text },
-    ]);
+    S((old) => [...old.filter((x) => x.side !== side), { side, start, end: start + text.length, text }]);
   }
   function clearSelection() {
     window.getSelection()?.removeAllRanges();
     S([]);
-    E("");
+    E('');
   }
 
   function add() {
-    const errors = [
-      ...draft.errors,
-      { category: cat, severity: defaultSeverity(cat), spans },
-    ];
+    const errors = [...draft.errors, { category: cat, severity: defaultSeverity(cat), spans }];
     try {
-      validateAnnotation(pair, { status: "annotated", errors });
-      D(
-        editing && draft.status === "pass"
-          ? { ...draft, errors, status: "annotated" }
-          : { ...draft, errors },
-      );
+      validateAnnotation(pair, { status: 'annotated', errors });
+      D(editing && draft.status === 'pass' ? { ...draft, errors, status: 'annotated' } : { ...draft, errors });
       clearSelection();
     } catch (e) {
       E(e.message);
@@ -1221,24 +1156,20 @@ function Editor({
 
   async function submit(status) {
     if (editing && spans.length) {
-      E("Add the selected error or clear the selection before saving.");
+      E('Add the selected error or clear the selection before saving.');
       return;
     }
     if (
       editing &&
-      status === "pass" &&
+      status === 'pass' &&
       draft.errors.length &&
-      !confirm("Discard all recorded errors for this pair?")
+      !confirm('Discard all recorded errors for this pair?')
     )
       return;
     B(true);
-    E("");
+    E('');
     try {
-      const record = {
-        ...draft,
-        status,
-        errors: status === "pass" ? [] : draft.errors,
-      };
+      const record = { ...draft, status, errors: status === 'pass' ? [] : draft.errors };
       validateAnnotation(pair, record, flag);
       await save(record);
       if (!editing) localStorage.removeItem(key);
@@ -1253,10 +1184,14 @@ function Editor({
   return (
     <div className="editor">
       <div>
-        {["source", "target"].map((side) => (
+        {['source', 'target'].map((side) => (
           <section className="panel sentence" key={side}>
-            <div className="eyebrow">{sentenceLabels[side]}</div>
+            <div className="sentence-heading">
+              <span className="eyebrow">{sentenceLabels[side]}</span>
+              <span>{languages[lang]?.split(' → ')[side === 'source' ? 0 : 1]}</span>
+            </div>
             <div
+              lang={lang.split('-')[side === 'source' ? 0 : 1]}
               ref={refs[side]}
               onMouseUp={() => select(side)}
               onKeyUp={() => select(side)}
@@ -1273,17 +1208,15 @@ function Editor({
         />
         <section className="panel">
           <h2 style={{ marginBottom: 0 }}>
-            Recorded Errors <small>({draft.errors.length})</small>
+            <Icon name="ListChecks" />
+            Recorded Errors <small>{draft.errors.length}</small>
           </h2>
           {draft.errors.map((e, i) => (
             <div className="errorrow" key={i}>
-              <span
-                style={{ background: colors[categories.indexOf(e.category)] }}
-                className="dot"
-              />
+              <span style={{ background: colors[categories.indexOf(e.category)] }} className="dot" />
               {editing ? (
                 <select
-                  aria-label={"Category for error " + (i + 1)}
+                  aria-label={'Category for error ' + (i + 1)}
                   value={e.category}
                   disabled={busy}
                   onChange={(ev) => changeCategory(i, ev.target.value)}
@@ -1298,12 +1231,7 @@ function Editor({
               <span>{e.severity}</span>
               <button
                 disabled={busy}
-                onClick={() =>
-                  D({
-                    ...draft,
-                    errors: draft.errors.filter((_, j) => i !== j),
-                  })
-                }
+                onClick={() => D({ ...draft, errors: draft.errors.filter((_, j) => i !== j) })}
               >
                 Remove
               </button>
@@ -1313,7 +1241,10 @@ function Editor({
       </div>
       <div className="controls">
         <section className="panel">
-          <h2 id="error-category-title">Select Error Category</h2>
+          <h2 id="error-category-title">
+            <Icon name="Highlighter" />
+            Select Error Category
+          </h2>
           <select
             aria-labelledby="error-category-title"
             value={cat}
@@ -1324,49 +1255,38 @@ function Editor({
               <option key={c}>{c}</option>
             ))}
           </select>
-          <p>
-            Severity{" "}
-            <strong className={"severity " + defaultSeverity(cat)}>
-              {defaultSeverity(cat)}
-            </strong>
+          <p className="severity-row">
+            Severity <strong className={'severity ' + defaultSeverity(cat)}>{defaultSeverity(cat)}</strong>
           </p>
+          {!spans.length && (
+            <div className="selection-hint">
+              <Icon name="MousePointer2" size={16} />
+              {cat === 'Addition'
+                ? 'Select the added text in the target sentence.'
+                : cat === 'Omission'
+                  ? 'Select the omitted text in the source sentence.'
+                  : 'Select the error in one or both sentences.'}
+            </div>
+          )}
           {spans.map((s) => (
-            <p key={s.side} style={{ overflowWrap: "anywhere" }}>
+            <p key={s.side} style={{ overflowWrap: 'anywhere' }}>
               <strong>{sentenceLabels[s.side]}</strong>
               <br />
               {s.text}
             </p>
           ))}
-          <div
-            role="group"
-            aria-label="Selection actions"
-            style={{ display: "flex", gap: 8, flexWrap: "wrap" }}
-          >
-            <button
-              type="button"
-              onClick={add}
-              disabled={!spans.length || busy}
-              style={{
-                flex: "1 0 auto",
-                width: "auto",
-                margin: 0,
-                paddingInline: 10,
-              }}
-            >
+          <div className="selection-actions" role="group" aria-label="Selection actions">
+            <button type="button" onClick={add} disabled={!spans.length || busy}>
               + Add error
             </button>
             <button
               type="button"
               onClick={clearSelection}
               disabled={!spans.length || busy}
-              style={{
-                flex: "1 0 auto",
-                width: "auto",
-                margin: 0,
-                paddingInline: 10,
-              }}
+
               title="Clear pending highlights from both sentences"
             >
+              <Icon name="Eraser" size={15} />
               Clear selection
             </button>
           </div>
@@ -1388,17 +1308,11 @@ function Editor({
                 >
                   <option value="annotated">Annotated</option>
                   <option value="pass">Discarded</option>
-                  {flag && (
-                    <option value="flagged">Flagged for adjudication</option>
-                  )}
+                  {flag && <option value="flagged">Flagged for adjudication</option>}
                 </select>
               </label>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => submit(draft.status)}
-              >
-                {busy ? "Saving…" : "Save changes"}
+              <button className="primary" disabled={busy} onClick={() => submit(draft.status)}>
+                {busy ? 'Saving…' : 'Save changes'}
               </button>
               <button disabled={busy} onClick={cancel}>
                 Cancel
@@ -1409,21 +1323,21 @@ function Editor({
               <button
                 className="primary"
                 disabled={busy || !draft.errors.length}
-                onClick={() => submit("annotated")}
+                onClick={() => submit('annotated')}
               >
-                {busy ? "Saving…" : "Submit & next →"}
+                {busy ? 'Saving…' : 'Submit & next →'}
               </button>
               <button
                 disabled={busy}
-                onClick={() =>
-                  confirm("Discard this pair without errors?") && submit("pass")
-                }
+                onClick={() => confirm('Discard this pair without errors?') && submit('pass')}
               >
+                <Icon name="Archive" size={16} />
                 Discard
               </button>
               {flag && (
-                <button disabled={busy} onClick={() => submit("flagged")}>
-                  ⚑ Flag for adjudication
+                <button disabled={busy} onClick={() => submit('flagged')} className="flag">
+                  <Icon name="Flag" size={16} />
+                  Flag for adjudication
                 </button>
               )}
             </>
@@ -1435,16 +1349,12 @@ function Editor({
 }
 
 function Review({ lang }) {
-  const q = useQuery({
-    queryKey: [lang, "review"],
-    queryFn: () => api(lang + "/review"),
-    refetchInterval: 5000,
-  });
+  const q = useQuery({ queryKey: [lang, 'review'], queryFn: () => api(lang + '/review'), refetchInterval: 5000 });
   const [selected, S] = useState(null),
-    [err, E] = useState("");
+    [err, E] = useState('');
   async function decision(a, approve) {
     try {
-      await api(lang + "/decision", { id: a.id, approve });
+      await api(lang + '/decision', { id: a.id, approve });
       q.refetch();
     } catch (e) {
       E(e.message);
@@ -1456,7 +1366,11 @@ function Review({ lang }) {
       {err && <p className="error">{err}</p>}
       {q.error && <p className="error">{q.error.message}</p>}
       <section className="panel">
-        <h2>Qualification review</h2>
+        <h2>
+          <Icon name="Scale" />
+          Qualification review
+        </h2>
+        {q.data?.attempts.length === 0 && <p>No IRA attempts yet.</p>}
         {q.data?.attempts.map((a, i) => (
           <div className="attempt" key={a.id}>
             <strong>
@@ -1465,32 +1379,17 @@ function Review({ lang }) {
             <p>
               {annotatorLabels.one}: {a.one} · {annotatorLabels.two}: {a.two}
             </p>
-            <p>
-              κ ={" "}
-              {a.calculated
-                ? a.score === null
-                  ? "Undefined"
-                  : Number(a.score).toFixed(3)
-                : "Pending"}
-            </p>
+            <p>κ = {a.calculated ? (a.score === null ? 'Undefined' : Number(a.score).toFixed(3)) : 'Pending'}</p>
             {i === 0 && (
               <>
                 <button
                   className="primary"
-                  disabled={
-                    !a.calculated ||
-                    a.score === null ||
-                    a.score < 0.65 ||
-                    a.decision !== "pending"
-                  }
+                  disabled={!a.calculated || a.score === null || a.score < 0.65 || a.decision !== 'pending'}
                   onClick={() => decision(a, true)}
                 >
                   Approve
                 </button>
-                <button
-                  disabled={!a.calculated || a.decision !== "pending"}
-                  onClick={() => decision(a, false)}
-                >
+                <button disabled={!a.calculated || a.decision !== 'pending'} onClick={() => decision(a, false)}>
                   Require retraining
                 </button>
               </>
@@ -1499,7 +1398,11 @@ function Review({ lang }) {
         ))}
       </section>
       <section className="panel">
-        <h2>Flagged pairs</h2>
+        <h2>
+          <Icon name="Flag" />
+          Flagged pairs
+        </h2>
+        {q.data?.flagged.length === 0 && <p>No flagged pairs to review.</p>}
         {q.data?.flagged.map((p) => (
           <button key={p.id} onClick={() => S(p)}>
             {p.external_id} · {p.source.slice(0, 60)}
@@ -1508,16 +1411,12 @@ function Review({ lang }) {
       </section>
       {selected && (
         <Editor
-          key={selected.id + ":" + selected.revision}
+          key={selected.id + ':' + selected.revision}
           pair={selected}
-          draftKey={"review:" + lang + selected.id + ":" + selected.revision}
+          draftKey={'review:' + lang + selected.id + ':' + selected.revision}
           initial={{ errors: selected.errors, confidence: selected.confidence }}
           save={async (record) => {
-            await api(lang + "/adjudicate", {
-              id: selected.id,
-              record,
-              revision: selected.revision,
-            });
+            await api(lang + '/adjudicate', { id: selected.id, record, revision: selected.revision });
             S(null);
             q.refetch();
           }}
@@ -1526,7 +1425,7 @@ function Review({ lang }) {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(
+createRoot(document.getElementById('root')).render(
   <QueryClientProvider client={qc}>
     <App />
   </QueryClientProvider>,
