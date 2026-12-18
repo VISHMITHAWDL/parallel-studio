@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import Fastify from "fastify";
 import postgres from "postgres";
 import { createClient } from "@supabase/supabase-js";
@@ -262,18 +263,72 @@ app.get("/api/:lang/:stage/work", async (r) => {
     s === "evaluation"
       ? await sql`select p.* from studio.pairs p where p.dataset_id=${d.id} and not exists(select 1 from studio.annotations n where n.pair_id=p.id and n.actor='team' and n.attempt_id is null) order by p.seq limit 5`
       : await sql`select p.id,p.source,p.target,p.external_id,s.seq from studio.samples s join studio.pairs p on p.id=s.pair_id where s.attempt_id=${a.id} and not exists(select 1 from studio.annotations n where n.attempt_id=s.attempt_id and n.pair_id=p.id and n.actor=${actor}) order by s.seq limit 5`;
-  const [{ n }] =
+  const [{ n, previous }] =
     s === "evaluation"
-      ? await sql`select count(*)::int n from studio.annotations n join studio.pairs p on p.id=n.pair_id where p.dataset_id=${d.id} and n.actor='team' and n.attempt_id is null`
-      : await sql`select count(*)::int n from studio.annotations where attempt_id=${a.id} and actor=${actor}`;
+      ? await sql`select count(*)::int n, max(n.id) as previous from studio.annotations n join studio.pairs p on p.id=n.pair_id where p.dataset_id=${d.id} and n.actor='team' and n.attempt_id is null`
+      : await sql`select count(*)::int n, max(id) as previous from studio.annotations where attempt_id=${a.id} and actor=${actor}`;
   return {
     pairs: rows,
     attempt: a?.id ?? null,
+    previous,
     done: n,
     total: d.sample_count,
   };
 });
-app.post("/api/:lang/:stage/save", async (r) => {
+// The annotation ID defines submission order. Editing a row keeps its place.
+app.get("/api/:lang/:stage/completed", async (r) => {
+  const { lang: l, stage: s } = r.params;
+  stageCheck(s);
+  check(r, ...(s === "evaluation" ? ["team"] : ["one", "two"]));
+  const { page = "1", edit } = r.query;
+  if (
+    !/^[1-9]\d{0,5}$/.test(page) ||
+    (edit !== undefined && !/^[1-9]\d{0,18}$/.test(edit))
+  )
+    fail("Invalid annotation or page");
+  const { d, a, locked } = await gate(sql, l, s, r.role);
+  if (locked) fail(locked, 409);
+  if (!d || (s !== "evaluation" && !a)) fail("Dataset not uploaded", 409);
+  const aid = a?.id ?? null;
+  const size = 10;
+  const rows = await sql`
+    select n.id as annotation_id, n.xmin::text as revision, n.status,
+           n.errors, n.confidence, p.id, p.source, p.target, p.batch,
+           coalesce(sample.seq, p.seq + 1) as position
+    from studio.annotations n join studio.pairs p on p.id = n.pair_id
+    left join studio.samples sample on sample.attempt_id=n.attempt_id and sample.pair_id=p.id
+    where p.dataset_id=${d.id} and n.actor=${r.role}
+      and n.attempt_id is not distinct from ${aid}::bigint
+      ${edit ? sql`and n.id <= ${edit}::bigint` : sql``}
+    order by n.id desc limit ${edit ? 2 : size + 1} offset ${edit ? 0 : (Number(page) - 1) * size}`;
+  if (edit) {
+    if (String(rows[0]?.annotation_id) !== edit)
+      fail("Annotation unavailable. Check the current attempt.", 404);
+    return {
+      pair: rows[0],
+      previous: rows[1]?.annotation_id ?? null,
+      attempt: aid,
+      approved: s === "agreement" && a.decision === "approved",
+    };
+  }
+  return { rows: rows.slice(0, size), more: rows.length > size };
+});
+
+async function updateAgreement(q, a) {
+  if (!(await completion(q, a, "one")) || !(await completion(q, a, "two")))
+    return;
+  const all =
+    await q`select pair_id, actor, errors from studio.annotations where attempt_id=${a.id}`;
+  const one = {},
+    two = {};
+  for (const x of all) (x.actor === "one" ? one : two)[x.pair_id] = x;
+  const score = kappa(Object.keys(one), one, two);
+  await q`update studio.attempts set score=${score}, calculated=true, decision='pending' where id=${a.id}`;
+}
+
+app.post("/api/:lang/:stage/save", (r) => writeAnnotation(r, false));
+app.post("/api/:lang/:stage/edit", (r) => writeAnnotation(r, true));
+async function writeAnnotation(r, editing) {
   const { lang: l, stage: s } = r.params;
   stageCheck(s);
   check(r, ...(s === "evaluation" ? ["team"] : ["one", "two"]));
@@ -296,47 +351,75 @@ app.post("/api/:lang/:stage/save", async (r) => {
       ).length
     )
       fail("Not sampled");
-    validateAnnotation(p, record, s === "evaluation");
+    try {
+      validateAnnotation(p, record, s === "evaluation");
+    } catch (error) {
+      fail(error.message);
+    }
     if (
       !Number.isInteger(record.confidence) ||
       record.confidence < 1 ||
       record.confidence > 100
     )
-      fail("Confidence required");
+      fail("Translation score must be between 1 and 100");
     const actor = r.role,
       aid = a?.id ?? null;
-    const [old] =
-      await q`select id from studio.annotations where pair_id=${id} and actor=${actor} and attempt_id is not distinct from ${aid}::bigint`;
-    if (old) return { ok: true, duplicate: true };
+    const [old] = await q`
+      select n.*, n.xmin::text as revision from studio.annotations n
+      where pair_id=${id} and actor=${actor}
+        and attempt_id is not distinct from ${aid}::bigint for update`;
+    if (editing) {
+      if (!old || String(old.id) !== String(r.body.annotationId))
+        fail("Annotation unavailable. Open the completed list again.", 404);
+      if (r.body.revision !== old.revision)
+        fail(
+          "This annotation has changed. Reopen it to load the latest version.",
+          409,
+        );
+      if (
+        old.status === record.status &&
+        old.confidence === record.confidence &&
+        isDeepStrictEqual(old.errors, record.errors)
+      )
+        return { ok: true, unchanged: true };
+      if (
+        s === "agreement" &&
+        a.decision === "approved" &&
+        r.body.reopen !== true
+      )
+        fail(
+          "This IRA TASK was just approved. Reopen it to confirm a new review.",
+          409,
+        );
+      await q`insert into studio.history(pair_id,attempt_id,actor,previous)
+              values(${id},${aid},${actor},${q.json(old)})`;
+      await q`update studio.annotations set status=${record.status}, errors=${q.json(record.errors)},
+              confidence=${record.confidence}, updated_at=clock_timestamp() where id=${old.id}`;
+      if (s === "agreement") await updateAgreement(q, a);
+      return {
+        ok: true,
+        reopened: s === "agreement" && a.decision === "approved",
+      };
+    }
+    if (old) return { ok: true, duplicate: true, annotationId: old.id };
     if (s === "evaluation") {
       const [first] =
         await q`select p.id from studio.pairs p where dataset_id=${d.id} and not exists(select 1 from studio.annotations n where n.pair_id=p.id and n.actor='team' and n.attempt_id is null) order by seq limit 1`;
       if (String(first?.id) !== String(id)) fail("Submit in sequence", 409);
     }
-    await q`insert into studio.annotations(attempt_id,pair_id,actor,status,confidence,errors) values(${aid},${id},${actor},${record.status},${record.confidence},${q.json(record.errors)})`;
-    if (
-      s === "agreement" &&
-      (await completion(q, a, "one")) &&
-      (await completion(q, a, "two"))
-    ) {
-      const all =
-        await q`select pair_id,actor,errors from studio.annotations where attempt_id=${a.id}`;
-      const one = {},
-        two = {};
-      for (const x of all) (x.actor === "one" ? one : two)[x.pair_id] = x;
-      const score = kappa(Object.keys(one), one, two);
-      await q`update studio.attempts set score=${score},calculated=true where id=${a.id}`;
-    }
-    return { ok: true };
+    const [created] =
+      await q`insert into studio.annotations(attempt_id,pair_id,actor,status,confidence,errors) values(${aid},${id},${actor},${record.status},${record.confidence},${q.json(record.errors)}) returning id`;
+    if (s === "agreement") await updateAgreement(q, a);
+    return { ok: true, annotationId: created.id };
   });
-});
+}
 app.get("/api/:lang/review", async (r) => {
   check(r, "adjudicator");
   const l = r.params.lang;
   const attempts =
     await sql`select a.*,d.sample_count,(select count(*)::int from studio.annotations where attempt_id=a.id and actor='one') one,(select count(*)::int from studio.annotations where attempt_id=a.id and actor='two') two from studio.attempts a join studio.datasets d on d.id=a.dataset_id where d.language=${l} and d.stage='agreement' order by a.id desc`;
   const flagged =
-    await sql`select p.*,a.errors,a.confidence from studio.pairs p join studio.datasets d on d.id=p.dataset_id join studio.annotations a on a.pair_id=p.id where d.language=${l} and d.stage='evaluation' and a.actor='team' and a.status='flagged' order by p.seq limit 100`;
+    await sql`select p.*,a.errors,a.confidence,a.xmin::text as revision from studio.pairs p join studio.datasets d on d.id=p.dataset_id join studio.annotations a on a.pair_id=p.id where d.language=${l} and d.stage='evaluation' and a.actor='team' and a.status='flagged' order by p.seq limit 100`;
   return { attempts, flagged };
 });
 app.post("/api/:lang/decision", async (r) => {
@@ -367,15 +450,17 @@ app.post("/api/:lang/adjudicate", async (r) => {
       await q`select p.* from studio.pairs p join studio.datasets d on d.id=p.dataset_id where p.id=${id} and d.language=${r.params.lang} and d.stage='evaluation'`;
     if (!p) fail("Unknown pair");
     const [a] =
-      await q`select * from studio.annotations where pair_id=${id} and actor='team' and status='flagged' for update`;
+      await q`select *, xmin::text as revision from studio.annotations where pair_id=${id} and actor='team' and status='flagged' for update`;
     if (!a) fail("Not flagged");
+    if (r.body.revision !== a.revision)
+      fail("This pair was edited. Reopen it before adjudicating.", 409);
     validateAnnotation(p, record);
     if (
       !Number.isInteger(record.confidence) ||
       record.confidence < 1 ||
       record.confidence > 100
     )
-      fail("Confidence required");
+      fail("Translation score must be between 1 and 100");
     await q`insert into studio.history(pair_id,actor,previous) values(${id},'adjudicator',${q.json(a)})`;
     await q`update studio.annotations set status=${record.status},errors=${q.json(record.errors)},confidence=${record.confidence},updated_at=now() where id=${a.id}`;
   });

@@ -7,6 +7,7 @@ import {
   Link,
   useParams,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import {
   QueryClient,
@@ -173,6 +174,33 @@ function Shell({ role, logout }) {
   const lang = languages[p.lang] ? p.lang : "en-si";
   const page = p.page || "overview";
   const nav = useNavigate();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const isTask = ["trial", "agreement", "evaluation"].includes(page);
+  const edit = (isTask && params.get("edit")) || null;
+  const listPage =
+    isTask && params.has("completed")
+      ? Math.min(
+          999999,
+          Math.max(1, parseInt(params.get("completed"), 10) || 1),
+        )
+      : null;
+  const back =
+    edit || listPage
+      ? "/" +
+        lang +
+        "/" +
+        page +
+        (edit && listPage ? "?completed=" + listPage : "")
+      : "/" + lang + "/overview";
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    setNotice(location.state?.notice || "");
+    if (location.state?.notice) {
+      const timer = setTimeout(() => setNotice(""), 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [location.key]);
   const [resetVersion, setResetVersion] = useState(0);
   function refreshAfterClear() {
     // Reset cached results for every language and discard previous upload form state.
@@ -226,9 +254,14 @@ function Shell({ role, logout }) {
       </aside>
       <main>
         <header>
-          <Link to={"/" + lang + "/overview"}>← Back</Link>
+          <Link to={back}>← Back</Link>
           <span>{languages[lang]}</span>
         </header>
+        {notice && (
+          <div className="save-notice" role="status">
+            {notice}
+          </div>
+        )}
         {!links.includes(page) ? (
           <h2>Access denied</h2>
         ) : page === "overview" ? (
@@ -237,6 +270,15 @@ function Shell({ role, logout }) {
           <Admin key={resetVersion} lang={lang} />
         ) : page === "review" ? (
           <Review key={lang} lang={lang} />
+        ) : edit || listPage ? (
+          <History
+            key={lang + page + role + location.search}
+            lang={lang}
+            stage={page}
+            role={role}
+            page={listPage}
+            edit={edit}
+          />
         ) : (
           <Work key={lang + page + role} lang={lang} stage={page} role={role} />
         )}
@@ -655,17 +697,274 @@ function Import({ lang, stage, d, refresh }) {
     </section>
   );
 }
+const statusLabels = {
+  pass: "Discarded",
+  flagged: "Flagged",
+  annotated: "Annotated",
+};
+
+function TaskActions({ previous, disabled }) {
+  const navigate = useNavigate();
+  return (
+    <div className="task-actions">
+      <button
+        disabled={disabled || !previous}
+        onClick={() => navigate("?edit=" + previous)}
+      >
+        <span aria-hidden="true">← </span>Previous
+      </button>
+      <button disabled={disabled} onClick={() => navigate("?completed=1")}>
+        See completed annotations
+      </button>
+    </div>
+  );
+}
+
+function History({ lang, stage, role, page, edit }) {
+  const navigate = useNavigate();
+  const base = "/" + lang + "/" + stage;
+  const returnPath = page ? base + "?completed=" + page : base;
+  const path = lang + "/" + stage;
+  const goEdit = (id) =>
+    navigate(returnPath + (page ? "&" : "?") + "edit=" + id);
+  const query = useQuery({
+    queryKey: [lang, stage, "history", role, page, edit],
+    queryFn: () =>
+      api(path + "/completed?" + (edit ? "edit=" + edit : "page=" + page)),
+    refetchOnWindowFocus: !edit,
+    refetchOnReconnect: !edit,
+    gcTime: 0,
+  });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page, edit]);
+  if (query.error)
+    return (
+      <section className="panel">
+        <p role="alert" className="error">
+          {query.error.message}
+        </p>
+        <button onClick={() => query.refetch()}>Retry</button>
+        <button onClick={() => navigate(base)}>Return to workspace</button>
+      </section>
+    );
+  if (!query.data) return <p role="status">Loading saved annotations…</p>;
+  const { pair, previous, approved, attempt, rows, more } = query.data;
+
+  async function save(record) {
+    if (
+      approved &&
+      !confirm(
+        "Saving a change will reopen IRA review and pause Evaluation until the adjudicator approves again. Continue?",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      const result = await api(path + "/edit", {
+        id: pair.id,
+        attempt,
+        annotationId: pair.annotation_id,
+        revision: pair.revision,
+        record,
+        reopen: approved,
+      });
+      qc.removeQueries({
+        queryKey: [lang, stage, "history"],
+        type: "inactive",
+      });
+      qc.invalidateQueries({ queryKey: [lang], refetchType: "none" });
+      const notice = result.reopened
+        ? "Changes saved. IRA TASK needs approval again."
+        : result.unchanged
+          ? "No changes to save."
+          : "Changes saved.";
+      navigate(returnPath, { replace: true, state: { notice } });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (edit)
+    return (
+      <>
+        <div className="eyebrow">
+          {pageLabels[stage]} · Pair {pair.position}
+          {pair.batch && " · Dataset " + pair.batch}
+        </div>
+        <div className="task-heading">
+          <h1>Edit annotation</h1>
+          <div className="task-actions">
+            <button
+              disabled={busy || !previous}
+              onClick={() => goEdit(previous)}
+            >
+              <span aria-hidden="true">← </span>Previous
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => navigate(base + "?completed=" + (page || 1))}
+            >
+              See completed annotations
+            </button>
+          </div>
+        </div>
+        <p>
+          Change the category or score below. To replace a highlight, remove its
+          error and select the text again.
+        </p>
+        {approved && (
+          <p className="approval-note">
+            Changing this approved IRA TASK will require adjudicator approval
+            again.
+          </p>
+        )}
+        <Editor
+          key={pair.annotation_id}
+          pair={pair}
+          editing
+          flag={stage === "evaluation"}
+          initial={{
+            errors: pair.errors,
+            confidence: pair.confidence,
+            status: pair.status,
+          }}
+          save={save}
+          cancel={() => navigate(returnPath, { replace: true })}
+        />
+      </>
+    );
+
+  return (
+    <>
+      <div className="eyebrow">
+        {pageLabels[stage]} · {annotatorLabels[role] ?? "Evaluation team"}
+      </div>
+      <div className="task-heading">
+        <h1>Completed annotations</h1>
+        <button onClick={() => navigate(base)}>Return to workspace</button>
+      </div>
+      <p>Most recently submitted first</p>
+      {!rows.length && (
+        <section className="panel">
+          No completed annotations on this page.
+        </section>
+      )}
+      {rows.map((item) => (
+        <article key={item.annotation_id} className="panel saved-pair">
+          <div className="task-heading">
+            <div className="pair-meta">
+              <strong>
+                Pair {item.position}
+                {item.batch && " · Dataset " + item.batch}
+              </strong>
+              <span className={"outcome " + item.status}>
+                {statusLabels[item.status]}
+              </span>
+              <span>
+                Translation score <strong>{item.confidence}/100</strong>
+              </span>
+            </div>
+            <button
+              className="primary"
+              onClick={() => goEdit(item.annotation_id)}
+            >
+              Edit
+            </button>
+          </div>
+          <div className="pair-copy">
+            {["source", "target"].map((side) => (
+              <div key={side}>
+                <div className="eyebrow">{sentenceLabels[side]}</div>
+                <div>{highlightedText(item[side], item.errors, side)}</div>
+              </div>
+            ))}
+          </div>
+          {!!item.errors.length && (
+            <div className="pair-meta saved-errors">
+              {item.errors.map((error, i) => (
+                <span key={i}>
+                  <i
+                    className="dot"
+                    style={{
+                      background: colors[categories.indexOf(error.category)],
+                    }}
+                  />
+                  {error.category} · {error.severity}
+                </span>
+              ))}
+            </div>
+          )}
+        </article>
+      ))}
+      <div className="task-actions">
+        <button
+          disabled={page <= 1}
+          onClick={() => navigate("?completed=" + (page - 1))}
+        >
+          Newer
+        </button>
+        <span>Page {page}</span>
+        <button
+          disabled={!more}
+          onClick={() => navigate("?completed=" + (page + 1))}
+        >
+          Older
+        </button>
+      </div>
+    </>
+  );
+}
+
+function highlightedText(text, errors, side) {
+  const marks = errors
+    .flatMap((error) =>
+      error.spans
+        .filter((span) => span.side === side)
+        .map((span) => ({
+          ...span,
+          color: colors[categories.indexOf(error.category)],
+        })),
+    )
+    .sort((a, b) => a.start - b.start);
+  const output = [];
+  let pos = 0;
+  for (const m of marks) {
+    output.push(
+      text.slice(pos, m.start),
+      <mark key={m.start} style={{ background: m.color }}>
+        {text.slice(m.start, m.end)}
+      </mark>,
+    );
+    pos = m.end;
+  }
+  output.push(text.slice(pos));
+  return output;
+}
+
 function Work({ lang, stage, role }) {
   const key = [lang, stage, "work", role];
   const q = useQuery({
     queryKey: key,
     queryFn: () => api(lang + "/" + stage + "/work"),
-    refetchInterval: (q) =>
-      q.state.data?.locked || q.state.data?.pairs?.length === 0 ? 3000 : false,
+    refetchInterval: (query) => {
+      const work = query.state.data;
+      return work?.locked || work?.pairs?.length === 0 ? 3000 : false;
+    },
   });
-  const [ack, A] = useState(false);
   const d = q.data;
-  useEffect(() => A(false), [d?.attempt, d?.locked]);
+  const assessment = stage === "trial" || stage === "agreement";
+  // The button belongs to the last successful submission in this visit.
+  // Returning to an already finished attempt needs no acknowledgement.
+  const [submitting, setSubmitting] = useState(false);
+  const [pendingFinish, setPendingFinish] = useState(null);
+  const [evaluationAcknowledged, setEvaluationAcknowledged] = useState(false);
+  useEffect(() => {
+    setPendingFinish(null);
+    setEvaluationAcknowledged(false);
+  }, [d?.attempt, d?.locked]);
+
   if (q.error)
     return (
       <p className="error">
@@ -679,23 +978,79 @@ function Work({ lang, stage, role }) {
         <h2>{d.locked}</h2>
       </div>
     );
-  if (!d.pairs.length)
+
+  if (!d.pairs.length) {
+    // The client prefetches a few pairs at a time. An empty buffer alone
+    // does not prove the whole sample was submitted.
+    if (assessment && !(d.total > 0 && d.done >= d.total)) {
+      return <p role="status">Checking progress…</p>;
+    }
+    const showButton = assessment
+      ? pendingFinish !== null && pendingFinish === d.attempt
+      : !evaluationAcknowledged;
     return (
-      <div className="empty panel">
-        {ack ? (
-          <h2>You have completed.</h2>
-        ) : (
-          <button className="primary" onClick={() => A(true)}>
-            Complete
-          </button>
-        )}
-      </div>
+      <>
+        <div className="empty panel">
+          {showButton ? (
+            <button
+              className="primary"
+              onClick={() =>
+                assessment
+                  ? setPendingFinish(null)
+                  : setEvaluationAcknowledged(true)
+              }
+            >
+              Complete
+            </button>
+          ) : (
+            <h2 role="status" style={{ textTransform: "none", margin: 0 }}>
+              {assessment
+                ? "You have completed the " + pageLabels[stage] + "."
+                : "You have completed."}
+            </h2>
+          )}
+        </div>
+        <TaskActions previous={d.previous} />
+      </>
     );
+  }
+
   const pair = d.pairs[0];
+  async function save(record) {
+    setSubmitting(true);
+    let result;
+    try {
+      result = await api(lang + "/" + stage + "/save", {
+        id: pair.id,
+        attempt: d.attempt,
+        record,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+    if (assessment && !result.duplicate && d.done + 1 === d.total) {
+      setPendingFinish(d.attempt);
+    }
+    qc.setQueryData(key, (old) => {
+      if (old?.attempt !== d.attempt || old?.pairs?.[0]?.id !== pair.id)
+        return old;
+      return {
+        ...old,
+        previous: result.annotationId,
+        done: old.done + 1,
+        pairs: old.pairs.slice(1),
+      };
+    });
+    q.refetch();
+  }
+
   return (
     <>
       <div className="eyebrow">{pageLabels[stage]}</div>
-      <h1>Annotation workspace</h1>
+      <div className="task-heading">
+        <h1>Annotation workspace</h1>
+        <TaskActions previous={d.previous} disabled={submitting} />
+      </div>
       <p>
         {d.done} / {d.total} submitted{" "}
         {pair.batch && ` · Dataset ${pair.batch} · ${pair.category}`}
@@ -708,23 +1063,12 @@ function Work({ lang, stage, role }) {
         pair={pair}
         draftKey={[role, lang, stage, d.attempt, pair.id].join(":")}
         flag={stage === "evaluation"}
-        save={async (record) => {
-          await api(lang + "/" + stage + "/save", {
-            id: pair.id,
-            attempt: d.attempt,
-            record,
-          });
-          qc.setQueryData(key, (old) => ({
-            ...old,
-            done: old.done + 1,
-            pairs: old.pairs.slice(1),
-          }));
-          q.refetch();
-        }}
+        save={save}
       />
     </>
   );
 }
+
 const sentenceLabels = { source: "Source Sentence", target: "Target Sentence" };
 
 function TranslationScore({ score, onChange, disabled }) {
@@ -794,27 +1138,43 @@ function TranslationScore({ score, onChange, disabled }) {
   );
 }
 
-function Editor({ pair, draftKey, flag, save, initial }) {
+function Editor({
+  pair,
+  draftKey,
+  flag,
+  save,
+  initial,
+  editing = false,
+  cancel,
+}) {
   const key = "studio-draft:" + draftKey;
-  const read = () => {
+  function read() {
+    if (editing) return initial;
+    const fallback = initial || { errors: [], confidence: 100 };
     try {
-      return (
-        JSON.parse(localStorage.getItem(key)) ||
-        initial || { errors: [], confidence: 100 }
-      );
+      return JSON.parse(localStorage.getItem(key)) || fallback;
     } catch {
-      return initial || { errors: [], confidence: 100 };
+      return fallback;
     }
-  };
-  const [draft, D] = useState(read),
-    [cat, C] = useState(categories[0]),
-    [spans, S] = useState([]),
-    [busy, B] = useState(false),
-    [err, E] = useState("");
+  }
+  const [draft, D] = useState(read);
+  const [cat, C] = useState(categories[0]);
+  const [spans, S] = useState([]);
+  const [busy, B] = useState(false);
+  const [err, E] = useState("");
   const refs = { source: useRef(null), target: useRef(null) };
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(draft));
-  }, [draft]);
+    if (!editing) localStorage.setItem(key, JSON.stringify(draft));
+  }, [draft, key, editing]);
+  function changeCategory(index, category) {
+    const errors = draft.errors.map((item, i) =>
+      i === index
+        ? { ...item, category, severity: defaultSeverity(category) }
+        : item,
+    );
+    D({ ...draft, errors });
+    E("");
+  }
   function select(side) {
     const sel = window.getSelection();
     if (
@@ -848,7 +1208,11 @@ function Editor({ pair, draftKey, flag, save, initial }) {
     ];
     try {
       validateAnnotation(pair, { status: "annotated", errors });
-      D({ ...draft, errors });
+      D(
+        editing && draft.status === "pass"
+          ? { ...draft, errors, status: "annotated" }
+          : { ...draft, errors },
+      );
       clearSelection();
     } catch (e) {
       E(e.message);
@@ -856,6 +1220,17 @@ function Editor({ pair, draftKey, flag, save, initial }) {
   }
 
   async function submit(status) {
+    if (editing && spans.length) {
+      E("Add the selected error or clear the selection before saving.");
+      return;
+    }
+    if (
+      editing &&
+      status === "pass" &&
+      draft.errors.length &&
+      !confirm("Discard all recorded errors for this pair?")
+    )
+      return;
     B(true);
     E("");
     try {
@@ -866,39 +1241,14 @@ function Editor({ pair, draftKey, flag, save, initial }) {
       };
       validateAnnotation(pair, record, flag);
       await save(record);
-      localStorage.removeItem(key);
+      if (!editing) localStorage.removeItem(key);
     } catch (e) {
       E(e.message);
     } finally {
       B(false);
     }
   }
-  function marked(side) {
-    const text = pair[side];
-    const marks = draft.errors
-      .flatMap((e) =>
-        e.spans
-          .filter((s) => s.side === side)
-          .map((s) => ({
-            ...s,
-            color: colors[categories.indexOf(e.category)],
-          })),
-      )
-      .sort((a, b) => a.start - b.start);
-    let pos = 0;
-    const out = [];
-    for (const m of marks) {
-      out.push(
-        text.slice(pos, m.start),
-        <mark key={m.start} style={{ background: m.color }}>
-          {text.slice(m.start, m.end)}
-        </mark>,
-      );
-      pos = m.end;
-    }
-    out.push(text.slice(pos));
-    return out;
-  }
+
   // The existing API and saved drafts use "confidence" for the single pair-level score.
   return (
     <div className="editor">
@@ -912,7 +1262,7 @@ function Editor({ pair, draftKey, flag, save, initial }) {
               onKeyUp={() => select(side)}
               tabIndex={0}
             >
-              {marked(side)}
+              {highlightedText(pair[side], draft.errors, side)}
             </div>
           </section>
         ))}
@@ -931,7 +1281,20 @@ function Editor({ pair, draftKey, flag, save, initial }) {
                 style={{ background: colors[categories.indexOf(e.category)] }}
                 className="dot"
               />
-              <strong>{e.category}</strong>
+              {editing ? (
+                <select
+                  aria-label={"Category for error " + (i + 1)}
+                  value={e.category}
+                  disabled={busy}
+                  onChange={(ev) => changeCategory(i, ev.target.value)}
+                >
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              ) : (
+                <strong>{e.category}</strong>
+              )}
               <span>{e.severity}</span>
               <button
                 disabled={busy}
@@ -1014,25 +1377,56 @@ function Editor({ pair, draftKey, flag, save, initial }) {
           </p>
         )}
         <div role="group" aria-label="Sentence pair actions">
-          <button
-            className="primary"
-            disabled={busy || !draft.errors.length}
-            onClick={() => submit("annotated")}
-          >
-            {busy ? "Saving…" : "Submit & next →"}
-          </button>
-          <button
-            disabled={busy}
-            onClick={() =>
-              confirm("Discard this pair without errors?") && submit("pass")
-            }
-          >
-            Discard
-          </button>
-          {flag && (
-            <button disabled={busy} onClick={() => submit("flagged")}>
-              ⚑ Flag for adjudication
-            </button>
+          {editing ? (
+            <>
+              <label className="edit-outcome">
+                Annotation status
+                <select
+                  disabled={busy}
+                  value={draft.status}
+                  onChange={(e) => D({ ...draft, status: e.target.value })}
+                >
+                  <option value="annotated">Annotated</option>
+                  <option value="pass">Discarded</option>
+                  {flag && (
+                    <option value="flagged">Flagged for adjudication</option>
+                  )}
+                </select>
+              </label>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => submit(draft.status)}
+              >
+                {busy ? "Saving…" : "Save changes"}
+              </button>
+              <button disabled={busy} onClick={cancel}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="primary"
+                disabled={busy || !draft.errors.length}
+                onClick={() => submit("annotated")}
+              >
+                {busy ? "Saving…" : "Submit & next →"}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  confirm("Discard this pair without errors?") && submit("pass")
+                }
+              >
+                Discard
+              </button>
+              {flag && (
+                <button disabled={busy} onClick={() => submit("flagged")}>
+                  ⚑ Flag for adjudication
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1114,12 +1508,16 @@ function Review({ lang }) {
       </section>
       {selected && (
         <Editor
-          key={selected.id}
+          key={selected.id + ":" + selected.revision}
           pair={selected}
-          draftKey={"review:" + lang + selected.id}
+          draftKey={"review:" + lang + selected.id + ":" + selected.revision}
           initial={{ errors: selected.errors, confidence: selected.confidence }}
           save={async (record) => {
-            await api(lang + "/adjudicate", { id: selected.id, record });
+            await api(lang + "/adjudicate", {
+              id: selected.id,
+              record,
+              revision: selected.revision,
+            });
             S(null);
             q.refetch();
           }}
