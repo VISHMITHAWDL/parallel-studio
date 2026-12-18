@@ -1129,3 +1129,40 @@ h2 small {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep the graphical backdrop scoped to the signed-out screen. */
+.login {
+  isolation: isolate;
+}
+.login::before, .login::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.login::before {
+  background:
+    radial-gradient(ellipse at 50% 44%, #f8fafc 0%, #f8fafc99 26%, transparent 61%),
+    radial-gradient(ellipse 57% 74% at 3% 8%, #c4f4ec, transparent 97%),
+    radial-gradient(ellipse 60% 78% at 98% 94%, #cde6f4, transparent 94%),
+    radial-gradient(ellipse 45% 64% at 0% 97%, #e0eafa, transparent),
+    radial-gradient(ellipse 44% 61% at 99% 0%, #daf6ef, transparent),
+    #f8fafc;
+}
+.login::after {
+  background:
+    url('./ui/login-lines.svg') center / 100% 100% no-repeat,
+    radial-gradient(circle, #0f766e21 .8px, transparent 1px) center / 24px 24px;
+  mask-image: linear-gradient(90deg,#000, #000b 22%, transparent 44%, transparent 56%, #000b 78%,#000);
+}
+.login .panel {
+  border-color: #dae5eb;
+  box-shadow: 0 20px 56px -22px #14455428, 0 3px 8px #0f172a05;
+}
+@media(max-width:760px) {
+  .login::after {
+    background-size: 165% 100%, 20px 20px;
+    mask-image: linear-gradient(90deg, #0009, transparent 47%, transparent 53%, #0009);
+  }
+}
