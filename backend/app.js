@@ -432,7 +432,7 @@ app.get('/api/:lang/export', async (r) => {
   if (!['pairs', 'history'].includes(kind) || !/^\d+$/.test(after)) fail('Invalid export cursor');
   const rows =
     kind === 'pairs'
-      ? await sql`select p.*,a.status,a.errors,a.confidence,a.flag_reason from studio.pairs p join studio.datasets d on d.id=p.dataset_id left join studio.annotations a on a.pair_id=p.id and a.actor='team' where d.language=${r.params.lang} and d.stage='evaluation' and p.id>${after}::bigint order by p.id limit 100`
+      ? await sql`select p.*,a.status,a.errors,a.confidence,a.flag_reason from studio.pairs p join studio.datasets d on d.id=p.dataset_id join studio.annotations a on a.pair_id=p.id and a.actor='team' and a.attempt_id is null where d.language=${r.params.lang} and d.stage='evaluation' and p.id>${after}::bigint order by p.id limit 100`
       : await sql`select h.* from studio.history h join studio.pairs p on p.id=h.pair_id join studio.datasets d on d.id=p.dataset_id where d.language=${r.params.lang} and h.id>${after}::bigint order by h.id limit 100`;
   return { rows, next: rows.length === 100 ? String(rows.at(-1).id) : null };
 });

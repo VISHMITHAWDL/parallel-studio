@@ -239,8 +239,9 @@ export function Management({ lang, data, api, refresh }) {
           Research exports
         </h2>
         <p>
-          Download JSON for {languages[lang]}. Trial and IRA TASK include every retained attempt, the sampled
-          order and both annotators’ responses.
+          Trial, IRA TASK and Evaluation JSON files include only submitted work for {languages[lang]}. Trial
+          and IRA TASK keep pairs submitted by either annotator, in their original order. Use Edit history for
+          earlier versions or Download backup for the full datasets.
         </p>
         <div className="export-buttons">
           {Object.entries(titles).map(([k, title]) => (

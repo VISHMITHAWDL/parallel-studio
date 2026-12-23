@@ -24,13 +24,13 @@ As administrator, select the language pair and open **Dataset management → Res
 
 | Button | Contents |
 | --- | --- |
-| Trial JSON | Input pool and each retained attempt with sampled pairs in presentation order |
-| IRA TASK JSON | Input pool, threshold, decision and both independent submissions for each retained attempt |
-| Evaluation JSON | All pairs and statuses, their current annotations, benchmark pair IDs, and evaluation edit history |
+| Trial JSON | Submitted pairs in presentation order for each nonempty attempt |
+| IRA TASK JSON | Submitted pairs, threshold, decision and available independent responses for each nonempty attempt |
+| Evaluation JSON | Only submitted team pairs with their current annotations, statuses and eligible benchmark pair IDs |
 | Adjudication JSON | Pending cases and original flagged submissions alongside their resolutions |
 | Edit history JSON | Prior versions across stages, linked to the corresponding sentence and attempt |
 
-In Trial and IRA TASK use `attempts[].pairs[]`. Each item has `position`, `pair_id`, `external_id`, `source`, `target`, `one` and `two`. A null response means that person has not submitted. A response includes its status, errors, category severity, selected text and offsets, translation_score and timestamp. The internal field confidence holds the same score. Offsets are zero-based UTF-16 code units, start inclusive and end exclusive. Use the external CSV identifier with language and dataset for matching across restores. Generated database identifiers change on restore. The source pool includes unsampled rows. Reset attempts remain exportable unless explicitly cleared or deleted.
+In Trial and IRA TASK use `attempts[].pairs[]`. Each item has `position`, `pair_id`, `external_id`, `source`, `target`, `one` and `two`. A null response means that person has not submitted. A response includes its status, errors, category severity, selected text and offsets, translation_score and timestamp. The internal field confidence holds the same score. Offsets are zero-based UTF-16 code units, start inclusive and end exclusive. Use the external CSV identifier with language and dataset for matching across restores. Generated database identifiers change on restore. Unsampled and unsubmitted pairs are omitted. No submissions produces an empty attempts or pairs array. Evaluation uses the original dataset size to check completion. Download Edit history separately for earlier versions. Reset attempts remain exportable unless explicitly cleared or deleted.
 
 As adjudicator, open **Adjudication → Compare annotations → IRA metrics JSON** after both participants finish. This separate summary contains the metrics for the whole chosen attempt, including all 14 category rows. Only the adjudicator sees the IRA results in the application. Administrators can export raw research annotations. Keep downloads private.
 

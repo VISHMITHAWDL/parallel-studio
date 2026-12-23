@@ -70,7 +70,9 @@ export function registerResearch({ app, sql, check, fail, latest, stageCheck }) 
       lang = r.params.lang;
     if (!['backup', 'trial', 'agreement', 'evaluation', 'history', 'adjudication'].includes(kind))
       fail('Invalid export');
-    const data = await sql.begin('isolation level repeatable read read only', (q) => readProject(q, lang));
+    const data = await sql.begin('isolation level repeatable read read only', (q) =>
+      readProject(q, lang, kind),
+    );
     if (!data.datasets.length) fail('Upload a dataset first');
     const content = archive(data, kind);
     const chunks = [];

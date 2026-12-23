@@ -7,7 +7,41 @@ const capacity = 256 * 1024 * 1024;
 const ensure = (condition, message = 'Invalid or incomplete backup') => {
   if (!condition) throw Object.assign(Error(message), { statusCode: 400 });
 };
-export async function readProject(q, language) {
+// Fetch only submitted sentences for task exports. Backups and audit exports
+// continue to use their full, language-scoped snapshot.
+async function readTask(q, language, stage) {
+  const [dataset] = await q`select * from studio.datasets where language=${language} and stage=${stage}`;
+  ensure(dataset, 'No dataset uploaded for this stage.');
+  const id = dataset.id;
+  const assessment = stage !== 'evaluation';
+  const pairs = await q`select p.* from studio.pairs p where p.dataset_id=${id}
+    and exists (select 1 from studio.annotations n where n.pair_id=p.id)`;
+  const annotations = await q`select n.* from studio.annotations n join studio.pairs p on p.id=n.pair_id
+    where p.dataset_id=${id} order by n.id`;
+  const attempts = assessment
+    ? await q`select id, dataset_id, decision, created_at, threshold
+    from studio.attempts where dataset_id=${id} order by id`
+    : [];
+  const samples = assessment
+    ? await q`select s.* from studio.samples s join studio.attempts a on a.id=s.attempt_id
+    where a.dataset_id=${id} and exists (select 1 from studio.annotations n
+      where n.attempt_id=s.attempt_id and n.pair_id=s.pair_id)
+    order by s.attempt_id,s.seq`
+    : [];
+  return {
+    created: new Date().toISOString(),
+    project: { language },
+    datasets: [dataset],
+    pairs,
+    attempts,
+    samples,
+    annotations,
+    history: [],
+  };
+}
+
+export async function readProject(q, language, kind) {
+  if (['trial', 'agreement', 'evaluation'].includes(kind)) return readTask(q, language, kind);
   const [project] = await q`select * from studio.projects where language=${language}`;
   const datasets = await q`select * from studio.datasets where language=${language} order by id`;
   const pairs =
@@ -95,57 +129,50 @@ function report(data, kind) {
   }
   const dataset = datasets.find((d) => d.stage === kind);
   ensure(dataset, 'No dataset uploaded for this stage.');
-  const pool = pairs.filter((p) => p.dataset_id === dataset.id).sort((a, b) => a.seq - b.seq);
   if (kind === 'evaluation') {
-    const rows = pool.map((p) => ({
-      ...p,
-      status: null,
-      errors: [],
-      translation_score: null,
-      ...team(p.id),
-      id: p.id,
-      annotation_id: team(p.id)?.id ?? null,
-    }));
+    const rows = pairs
+      .filter((p) => p.dataset_id === dataset.id && team(p.id))
+      .sort((a, b) => a.seq - b.seq)
+      .map((p) => ({ ...p, ...team(p.id), id: p.id, annotation_id: team(p.id).id }));
     return {
       ...header,
       dataset,
       pairs: rows,
-      history: audit.filter((h) => h.stage === kind),
-      finalized: rows.length > 0 && rows.every((p) => p.status && p.status !== 'flagged'),
+      // The upload size remains the completion denominator even for a partial export.
+      finalized:
+        rows.length > 0 && rows.length === dataset.sample_count && rows.every((p) => p.status !== 'flagged'),
       benchmark_pair_ids: rows.filter((p) => ['annotated', 'no_error'].includes(p.status)).map((p) => p.id),
     };
   }
   const groups = new Map();
   for (const s of samples) {
-    if (!groups.has(s.attempt_id)) groups.set(s.attempt_id, []);
     const p = byID.get(s.pair_id);
     const record = records.get([s.attempt_id, s.pair_id].join('/'));
-    groups
-      .get(s.attempt_id)
-      .push({
-        position: s.seq,
-        pair_id: p.id,
-        external_id: p.external_id,
-        source: p.source,
-        target: p.target,
-        one: record?.one ?? null,
-        two: record?.two ?? null,
-      });
+    if (!record?.one && !record?.two) continue;
+    if (!groups.has(s.attempt_id)) groups.set(s.attempt_id, []);
+    groups.get(s.attempt_id).push({
+      position: s.seq,
+      pair_id: p.id,
+      external_id: p.external_id,
+      source: p.source,
+      target: p.target,
+      one: record?.one ?? null,
+      two: record?.two ?? null,
+    });
   }
   return {
     ...header,
     dataset,
     stage: kind,
     annotators: { one: 'ANNOTATOR 01', two: 'ANNOTATOR 02' },
-    source_pool: pool,
     attempts: attempts
-      .filter((a) => a.dataset_id === dataset.id)
+      .filter((a) => a.dataset_id === dataset.id && groups.has(a.id))
       .map(({ id, decision, created_at, threshold }) => ({
         id,
         decision,
         created_at,
         threshold: kind === 'agreement' ? threshold : undefined,
-        pairs: groups.get(id) || [],
+        pairs: groups.get(id),
       })),
   };
 }
