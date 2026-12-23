@@ -1134,7 +1134,8 @@ h2 small {
 .login {
   isolation: isolate;
 }
-.login::before, .login::after {
+.login::before,
+.login::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -1147,22 +1148,232 @@ h2 small {
     radial-gradient(ellipse 57% 74% at 3% 8%, #c4f4ec, transparent 97%),
     radial-gradient(ellipse 60% 78% at 98% 94%, #cde6f4, transparent 94%),
     radial-gradient(ellipse 45% 64% at 0% 97%, #e0eafa, transparent),
-    radial-gradient(ellipse 44% 61% at 99% 0%, #daf6ef, transparent),
-    #f8fafc;
+    radial-gradient(ellipse 44% 61% at 99% 0%, #daf6ef, transparent), #f8fafc;
 }
 .login::after {
   background:
     url('./ui/login-lines.svg') center / 100% 100% no-repeat,
-    radial-gradient(circle, #0f766e21 .8px, transparent 1px) center / 24px 24px;
-  mask-image: linear-gradient(90deg,#000, #000b 22%, transparent 44%, transparent 56%, #000b 78%,#000);
+    radial-gradient(circle, #0f766e21 0.8px, transparent 1px) center / 24px 24px;
+  mask-image: linear-gradient(90deg, #000, #000b 22%, transparent 44%, transparent 56%, #000b 78%, #000);
 }
 .login .panel {
   border-color: #dae5eb;
-  box-shadow: 0 20px 56px -22px #14455428, 0 3px 8px #0f172a05;
+  box-shadow:
+    0 20px 56px -22px #14455428,
+    0 3px 8px #0f172a05;
 }
-@media(max-width:760px) {
+@media (max-width: 760px) {
   .login::after {
-    background-size: 165% 100%, 20px 20px;
+    background-size:
+      165% 100%,
+      20px 20px;
     mask-image: linear-gradient(90deg, #0009, transparent 47%, transparent 53%, #0009);
+  }
+}
+
+/* Research controls */
+.research .split,
+.export-buttons,
+.restore-row,
+.threshold,
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.research .split {
+  justify-content: space-between;
+}
+.research .split h2 {
+  margin: 0;
+}
+.research .split small,
+.comparison small {
+  color: var(--slate);
+}
+.live-row {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 2fr 1.5fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.live-row span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.live-row progress {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--teal);
+  height: 12px;
+}
+.threshold,
+.filters,
+.restore-row {
+  align-items: flex-end;
+}
+.threshold label,
+.filters label,
+.confirm-research label,
+.flag-field {
+  margin: 0;
+  min-width: 0;
+}
+.threshold input,
+.filters input,
+.filters select,
+.confirm-research input {
+  margin: 4px 0 0;
+  width: 100%;
+}
+.filters label {
+  flex: 1 1 152px;
+}
+.filters label:first-child {
+  flex: 2 1 215px;
+}
+.restore-row {
+  margin-top: 18px;
+}
+.restore-row input,
+.restore-row select {
+  flex: 1 1 230px;
+  margin: 0;
+  width: auto;
+  min-width: 0;
+}
+.research-status {
+  position: sticky;
+  top: 14px;
+  z-index: 3;
+}
+.research-status p {
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #e0f8f3;
+  color: var(--deep);
+  box-shadow: 0 6px 14px #0f172a10;
+}
+.research-status .error {
+  background: #fee2e2;
+  color: var(--red);
+}
+.confirm-research {
+  border: 0;
+  border-radius: 16px;
+  padding: 26px;
+  width: min(94vw, 470px);
+  color: var(--navy);
+}
+.confirm-research .export-buttons {
+  justify-content: end;
+  margin-top: 20px;
+}
+.score input[type='number'],
+.flag-field textarea {
+  width: 100%;
+  margin: 6px 0;
+}
+.flag-field textarea {
+  font: 400 14px/1.45 var(--script);
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--navy);
+}
+.flag-field textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+.outcome.discarded {
+  background: #f1f5f9;
+  color: var(--slate);
+}
+.outcome.no_error {
+  background: #e0f8f3;
+  color: var(--deep);
+}
+.comparison {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.metric-cards,
+.compare-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.metric-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+}
+.metric-cards > div,
+.compare-columns > div {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.metric-cards strong {
+  display: block;
+  font-size: 22px;
+  color: var(--deep);
+  font-variant-numeric: tabular-nums;
+}
+.compare-columns p {
+  white-space: pre-wrap;
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.compare-pair {
+  padding: 14px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.comparison summary {
+  font-weight: 600;
+  color: var(--teal);
+  cursor: pointer;
+  padding: 8px 0;
+}
+.table-scroll {
+  overflow: auto;
+}
+.table-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.table-scroll :is(td, th) {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.table-scroll :is(td, th):first-child {
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .live-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .live-row span {
+    text-align: right;
+  }
+  .compare-columns {
+    grid-template-columns: 1fr;
+  }
+  .restore-row > * {
+    width: 100%;
+  }
+  .live-row span:last-child {
+    font-size: 12px;
   }
 }
